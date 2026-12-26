@@ -20,7 +20,8 @@
     "hello": "npm run build -w shared && npm run hello -w server --",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "npm run build -w shared"
+    "prepare": "npm run build -w shared",
+    "experiments": "npm run build -w shared && npm run experiments -w server --"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",

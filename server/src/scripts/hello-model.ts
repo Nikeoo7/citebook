@@ -6,7 +6,7 @@
  */
 import { MODELS, describeOllama } from '@citebook/shared';
 import { env } from '../config/env.js';
-import { checkOllama, generateOnce } from '../llm/ollama.js';
+import { checkOllama, chatOnce } from '../llm/ollama.js';
 
 const prompt = process.argv.slice(2).join(' ') || 'Say hello in one short sentence.';
 
@@ -19,7 +19,10 @@ if (!status.running || status.missing.includes(MODELS.chat)) {
 console.log(`Asking ${MODELS.chat}: "${prompt}"`);
 console.log('(The first answer is slow: the model is being loaded into memory.)\n');
 
-const answer = await generateOnce(env.OLLAMA_URL, MODELS.chat, prompt);
+const answer = await chatOnce(env.OLLAMA_URL, {
+  model: MODELS.chat,
+  messages: [{ role: 'user', content: prompt }],
+});
 
 console.log(answer.text);
 console.log(

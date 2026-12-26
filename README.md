@@ -20,16 +20,16 @@ flowchart LR
   S <-->|documents, chunks, vectors| M[(MongoDB Atlas<br/>vector search)]
 ```
 
-Only the first and second boxes and the Ollama link exist so far.
+So far the web app, the server and the link to Ollama exist. The database comes in Step 5.
 
 ## Project layout
 
-| Folder    | What it is                                                                                           |
-| --------- | ---------------------------------------------------------------------------------------------------- |
-| `web/`    | Next.js + React + Tailwind front end (port 3200)                                                     |
-| `server/` | Node + Express + TypeScript server (port 4200)                                                       |
-| `shared/` | Small pieces used by both: model names and health messages                                           |
-| `docs/`   | Plain-language notes: [what is an LLM](docs/what-is-an-llm.md), [Ollama setup](docs/ollama-setup.md) |
+| Folder    | What it is                                                                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `web/`    | Next.js + React + Tailwind front end (port 3200)                                                                                                       |
+| `server/` | Node + Express + TypeScript server (port 4200)                                                                                                         |
+| `shared/` | Small pieces used by both: model names and health messages                                                                                             |
+| `docs/`   | Plain-language notes: [what is an LLM](docs/what-is-an-llm.md), [Ollama setup](docs/ollama-setup.md), [talking to a model](docs/talking-to-a-model.md) |
 
 ## Getting started
 
@@ -50,15 +50,16 @@ npm run hello
 
 ## Scripts
 
-| Command             | What it does                      |
-| ------------------- | --------------------------------- |
-| `npm run dev`       | Starts web and server together    |
-| `npm run hello`     | Asks the local model one question |
-| `npm test`          | Runs all tests                    |
-| `npm run lint`      | Lints all packages                |
-| `npm run typecheck` | Type-checks all packages          |
-| `npm run build`     | Builds all packages               |
-| `npm run format`    | Formats the code with Prettier    |
+| Command               | What it does                                     |
+| --------------------- | ------------------------------------------------ |
+| `npm run dev`         | Starts web and server together                   |
+| `npm run hello`       | Asks the local model one question                |
+| `npm run experiments` | Shows temperature and the model's lack of memory |
+| `npm test`            | Runs all tests                                   |
+| `npm run lint`        | Lints all packages                               |
+| `npm run typecheck`   | Type-checks all packages                         |
+| `npm run build`       | Builds all packages                              |
+| `npm run format`      | Formats the code with Prettier                   |
 
 ## Security
 
@@ -67,7 +68,7 @@ Real secrets (none are needed yet) live only in git-ignored `.env` files. The `.
 ## Roadmap
 
 - [x] Project setup, CI, and the first words from a local model ([what is an LLM](docs/what-is-an-llm.md))
-- [ ] Talk to the model from the server
+- [x] Talk to the model from the server ([how](docs/talking-to-a-model.md))
 - [ ] Streaming chat screen
 - [ ] Add documents and split them into chunks
 - [ ] Embeddings and search by meaning in MongoDB

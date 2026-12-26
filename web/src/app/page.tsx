@@ -1,3 +1,4 @@
+import { ChatBox } from '@/components/chat-box';
 import { ServerStatus } from '@/components/server-status';
 
 export default function HomePage() {
@@ -9,6 +10,7 @@ export default function HomePage() {
         can check it.
       </p>
       <ServerStatus />
+      <ChatBox />
     </main>
   );
 }
