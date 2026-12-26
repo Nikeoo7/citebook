@@ -1,0 +1,14 @@
+import { ServerStatus } from '@/components/server-status';
+
+export default function HomePage() {
+  return (
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-6 px-4 py-24 text-center">
+      <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Citebook</h1>
+      <p className="max-w-xl text-lg text-zinc-600 dark:text-zinc-400">
+        Ask questions about your own documents. Every answer shows the passage it came from, so you
+        can check it.
+      </p>
+      <ServerStatus />
+    </main>
+  );
+}

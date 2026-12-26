@@ -1,0 +1,77 @@
+# Citebook
+
+Ask questions about your own documents. Every answer shows the passage it came from, so you can check it.
+
+> **Status:** work in progress, built one small step at a time. See the roadmap below.
+
+## Vision
+
+- Add your documents, ask a question in plain words, and get an answer written from your own text.
+- Every answer shows its sources. When the documents do not contain the answer, it says so instead of guessing.
+- It all runs on your own computer with small open models ([Ollama](docs/ollama-setup.md)): no account, no API key, no cost.
+- Built to learn how language models really work: streaming, chunking, embeddings, retrieval, tools and testing unpredictable answers.
+
+## Architecture (planned)
+
+```mermaid
+flowchart LR
+  W[Web app<br/>Next.js chat screen] <-->|HTTP, streaming| S[Node server<br/>Express]
+  S <-->|chat and embeddings| O[Ollama<br/>small local models]
+  S <-->|documents, chunks, vectors| M[(MongoDB Atlas<br/>vector search)]
+```
+
+Only the first and second boxes and the Ollama link exist so far.
+
+## Project layout
+
+| Folder    | What it is                                                                                           |
+| --------- | ---------------------------------------------------------------------------------------------------- |
+| `web/`    | Next.js + React + Tailwind front end (port 3200)                                                     |
+| `server/` | Node + Express + TypeScript server (port 4200)                                                       |
+| `shared/` | Small pieces used by both: model names and health messages                                           |
+| `docs/`   | Plain-language notes: [what is an LLM](docs/what-is-an-llm.md), [Ollama setup](docs/ollama-setup.md) |
+
+## Getting started
+
+Needs Node 22 or newer, and Ollama with two small models ([setup](docs/ollama-setup.md)).
+
+```bash
+npm install
+cp server/.env.example server/.env
+cp web/.env.example web/.env.local
+npm run dev
+```
+
+Open http://localhost:3200. The page shows whether the server is up and whether the models are ready. To talk to the model from the terminal:
+
+```bash
+npm run hello
+```
+
+## Scripts
+
+| Command             | What it does                      |
+| ------------------- | --------------------------------- |
+| `npm run dev`       | Starts web and server together    |
+| `npm run hello`     | Asks the local model one question |
+| `npm test`          | Runs all tests                    |
+| `npm run lint`      | Lints all packages                |
+| `npm run typecheck` | Type-checks all packages          |
+| `npm run build`     | Builds all packages               |
+| `npm run format`    | Formats the code with Prettier    |
+
+## Security
+
+Real secrets (none are needed yet) live only in git-ignored `.env` files. The `.env.example` files hold placeholders only, and CI runs a secret scan (gitleaks) on every push.
+
+## Roadmap
+
+- [x] Project setup, CI, and the first words from a local model ([what is an LLM](docs/what-is-an-llm.md))
+- [ ] Talk to the model from the server
+- [ ] Streaming chat screen
+- [ ] Add documents and split them into chunks
+- [ ] Embeddings and search by meaning in MongoDB
+- [ ] Answers with sources (RAG)
+- [ ] Tool calling
+- [ ] Tests for unpredictable answers
+- [ ] README write-up, diagram, GIF and honest limits
