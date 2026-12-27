@@ -21,7 +21,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "npm run build -w shared",
-    "experiments": "npm run build -w shared && npm run experiments -w server --"
+    "experiments": "npm run build -w shared && npm run experiments -w server --",
+    "chunks": "npm run build -w shared && npm run chunks -w server --"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",
