@@ -23,6 +23,8 @@ function liveAnswer() {
     send: (text: string) => act(async () => controller.enqueue(encoder.encode(text))),
     finish: () => act(async () => controller.close()),
     breakIt: () => act(async () => controller.error(new TypeError('network error'))),
+    /** Break the answer with the given error (used when the request is cancelled). */
+    fail: (error: unknown) => controller.error(error),
   };
 }
 
@@ -36,17 +38,17 @@ function answerWith(live: ReturnType<typeof liveAnswer>) {
   });
 }
 
-/** fetch rejects with an AbortError when cancelled, like the real one. */
-function answerThatAbortsOnStop(live: ReturnType<typeof liveAnswer>) {
-  fetchMock.mockImplementation(
-    (_url: string, init: RequestInit) =>
-      new Promise((resolve, reject) => {
-        init.signal?.addEventListener('abort', () =>
-          reject(new DOMException('aborted', 'AbortError')),
-        );
-        resolve(new Response(live.body, { status: 200 }));
-      }),
-  );
+/**
+ * Like the real fetch: the answer is handed back at once, and when the request is cancelled
+ * later, the body that is still being read breaks with an AbortError.
+ */
+function answerThatBreaksOnStop(live: ReturnType<typeof liveAnswer>) {
+  fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+    init.signal?.addEventListener('abort', () =>
+      live.fail(new DOMException('aborted', 'AbortError')),
+    );
+    return new Response(live.body, { status: 200 });
+  });
 }
 
 async function askQuestion(text = 'What is a sticky note?') {
@@ -119,7 +121,7 @@ describe('ChatBox', () => {
 
   it('keeps what had arrived and says "Stopped" when you press Stop', async () => {
     const live = liveAnswer();
-    answerThatAbortsOnStop(live);
+    answerThatBreaksOnStop(live);
     const user = await askQuestion();
     await live.send(token('A sticky'));
     await screen.findByText('A sticky');
@@ -134,7 +136,7 @@ describe('ChatBox', () => {
 
   it('tells the request to cancel when you press Stop', async () => {
     const live = liveAnswer();
-    answerThatAbortsOnStop(live);
+    answerThatBreaksOnStop(live);
     const user = await askQuestion();
 
     await user.click(await screen.findByRole('button', { name: 'Stop' }));
