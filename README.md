@@ -24,12 +24,12 @@ So far the web app, the server and the link to Ollama exist. The database comes 
 
 ## Project layout
 
-| Folder    | What it is                                                                                                                                             |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `web/`    | Next.js + React + Tailwind front end (port 3200)                                                                                                       |
-| `server/` | Node + Express + TypeScript server (port 4200)                                                                                                         |
-| `shared/` | Small pieces used by both: model names and health messages                                                                                             |
-| `docs/`   | Plain-language notes: [what is an LLM](docs/what-is-an-llm.md), [Ollama setup](docs/ollama-setup.md), [talking to a model](docs/talking-to-a-model.md) |
+| Folder    | What it is                                                                                                                                                                             |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web/`    | Next.js + React + Tailwind front end (port 3200)                                                                                                                                       |
+| `server/` | Node + Express + TypeScript server (port 4200)                                                                                                                                         |
+| `shared/` | Small pieces used by both: model names and health messages                                                                                                                             |
+| `docs/`   | Plain-language notes: [what is an LLM](docs/what-is-an-llm.md), [Ollama setup](docs/ollama-setup.md), [talking to a model](docs/talking-to-a-model.md), [streaming](docs/streaming.md) |
 
 ## Getting started
 
@@ -69,7 +69,7 @@ Real secrets (none are needed yet) live only in git-ignored `.env` files. The `.
 
 - [x] Project setup, CI, and the first words from a local model ([what is an LLM](docs/what-is-an-llm.md))
 - [x] Talk to the model from the server ([how](docs/talking-to-a-model.md))
-- [ ] Streaming chat screen
+- [x] Streaming chat screen ([how](docs/streaming.md))
 - [ ] Add documents and split them into chunks
 - [ ] Embeddings and search by meaning in MongoDB
 - [ ] Answers with sources (RAG)

@@ -1,0 +1,70 @@
+/**
+ * A streamed answer is a series of small events, one per line of text ("newline-delimited JSON"):
+ *
+ *   {"type":"token","text":"A sticky"}
+ *   {"type":"token","text":" note is"}
+ *   {"type":"done","tokens":9,"seconds":1.5,"model":"qwen2.5:0.5b"}
+ */
+export type ChatStreamEvent =
+  /** A new piece of the answer. Add it to the end of what you already have. */
+  | { type: 'token'; text: string }
+  /** The answer is complete. */
+  | { type: 'done'; tokens: number; seconds: number; model: string }
+  /** Something went wrong after the answer had already started. */
+  | { type: 'error'; message: string };
+
+/** One event as one line of text, ready to send. */
+export function encodeEvent(event: ChatStreamEvent): string {
+  return JSON.stringify(event) + '\n';
+}
+
+/** Reads one line back into an event. A line that is not a valid event gives null (it is ignored). */
+export function parseEventLine(line: string): ChatStreamEvent | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+
+  if (v.type === 'token' && typeof v.text === 'string') {
+    return { type: 'token', text: v.text };
+  }
+  if (
+    v.type === 'done' &&
+    typeof v.tokens === 'number' &&
+    typeof v.seconds === 'number' &&
+    typeof v.model === 'string'
+  ) {
+    return { type: 'done', tokens: v.tokens, seconds: v.seconds, model: v.model };
+  }
+  if (v.type === 'error' && typeof v.message === 'string') {
+    return { type: 'error', message: v.message };
+  }
+  return null;
+}
+
+/**
+ * Network data arrives in chunks that can cut a line in half ("{"type":"to" ... "ken"}").
+ * The splitter holds the unfinished part back until the rest arrives, and only hands out complete lines.
+ */
+export function createLineSplitter() {
+  let rest = '';
+  return {
+    /** Add a chunk. Returns the lines that are now complete. */
+    push(chunk: string): string[] {
+      rest += chunk;
+      const parts = rest.split('\n');
+      rest = parts.pop() ?? ''; // the last part has no line break yet: keep it for later
+      return parts.map((part) => part.replace(/\r$/, '')).filter((part) => part.trim() !== '');
+    },
+    /** The stream ended. Returns the last line if it was never followed by a line break. */
+    flush(): string[] {
+      const last = rest.trim();
+      rest = '';
+      return last === '' ? [] : [last];
+    },
+  };
+}

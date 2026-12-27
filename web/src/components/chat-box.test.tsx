@@ -1,16 +1,61 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatBox } from './chat-box';
 
 const fetchMock = vi.fn();
 
-const goodReply = {
-  answer: 'A sticky note is a small paper note.',
-  tokens: 9,
-  seconds: 1.5,
-  model: 'qwen2.5:0.5b',
-};
+const token = (text: string) => JSON.stringify({ type: 'token', text }) + '\n';
+const done =
+  JSON.stringify({ type: 'done', tokens: 9, seconds: 1.5, model: 'qwen2.5:0.5b' }) + '\n';
+
+/** A pretend answer that the test hands out piece by piece, like the model would. */
+function liveAnswer() {
+  const encoder = new TextEncoder();
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  });
+  return {
+    body,
+    send: (text: string) => act(async () => controller.enqueue(encoder.encode(text))),
+    finish: () => act(async () => controller.close()),
+    breakIt: () => act(async () => controller.error(new TypeError('network error'))),
+  };
+}
+
+/** A fetch that gives back the live answer, and breaks it when the request is cancelled. */
+function answerWith(live: ReturnType<typeof liveAnswer>) {
+  fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+    init.signal?.addEventListener('abort', () => {
+      live.body.cancel().catch(() => {});
+    });
+    return new Response(live.body, { status: 200 });
+  });
+}
+
+/** fetch rejects with an AbortError when cancelled, like the real one. */
+function answerThatAbortsOnStop(live: ReturnType<typeof liveAnswer>) {
+  fetchMock.mockImplementation(
+    (_url: string, init: RequestInit) =>
+      new Promise((resolve, reject) => {
+        init.signal?.addEventListener('abort', () =>
+          reject(new DOMException('aborted', 'AbortError')),
+        );
+        resolve(new Response(live.body, { status: 200 }));
+      }),
+  );
+}
+
+async function askQuestion(text = 'What is a sticky note?') {
+  const user = userEvent.setup();
+  render(<ChatBox />);
+  await user.type(screen.getByLabelText(/ask the model anything/i), text);
+  await user.click(screen.getByRole('button', { name: 'Ask' }));
+  return user;
+}
 
 beforeEach(() => {
   fetchMock.mockReset();
@@ -27,73 +72,174 @@ describe('ChatBox', () => {
     expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled();
   });
 
-  it('sends the question to the server and shows the answer with its numbers', async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => goodReply });
-    const user = userEvent.setup();
-    render(<ChatBox />);
+  it('sends the question to the streaming endpoint', async () => {
+    const live = liveAnswer();
+    answerWith(live);
 
-    await user.type(screen.getByLabelText(/ask the model anything/i), 'What is a sticky note?');
-    await user.click(screen.getByRole('button', { name: 'Ask' }));
+    await askQuestion();
 
-    expect(await screen.findByText(goodReply.answer)).toBeInTheDocument();
-    expect(screen.getByText(/qwen2\.5:0\.5b wrote 9 tokens in 1\.5\s+s/)).toBeInTheDocument();
     const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toContain('/api/chat');
+    expect(String(url)).toContain('/api/chat/stream');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body)).toEqual({ message: 'What is a sticky note?' });
   });
 
-  it('shows that it is waiting, and does not allow a second question meanwhile', async () => {
-    fetchMock.mockReturnValue(new Promise(() => {})); // never answers
-    const user = userEvent.setup();
-    render(<ChatBox />);
+  it('shows a waiting message until the first word arrives, with a Stop button', async () => {
+    const live = liveAnswer();
+    answerWith(live);
 
-    await user.type(screen.getByLabelText(/ask the model anything/i), 'Hello');
-    await user.click(screen.getByRole('button', { name: 'Ask' }));
+    await askQuestion();
 
-    expect(screen.getByRole('button', { name: 'Thinking...' })).toBeDisabled();
-    expect(screen.getByText(/first answer is slow/i)).toBeInTheDocument();
+    expect(await screen.findByText(/first answer is slow/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled();
   });
 
-  it('shows the explanation from the server when it refuses', async () => {
-    fetchMock.mockResolvedValue({
-      ok: false,
-      json: async () => ({
-        error: { message: 'Ollama is not running. Open the Ollama app, or run: ollama serve' },
-      }),
-    });
-    const user = userEvent.setup();
-    render(<ChatBox />);
+  it('shows the answer growing word by word, then the numbers when it is done', async () => {
+    const live = liveAnswer();
+    answerWith(live);
+    await askQuestion();
 
+    await live.send(token('A sticky'));
+    expect(await screen.findByText('A sticky')).toBeInTheDocument();
+    expect(screen.queryByText(/first answer is slow/i)).not.toBeInTheDocument();
+
+    await live.send(token(' note'));
+    expect(await screen.findByText('A sticky note')).toBeInTheDocument();
+    expect(screen.queryByText(/wrote/)).not.toBeInTheDocument(); // not finished yet
+
+    await live.send(done);
+    expect(
+      await screen.findByText(/qwen2\.5:0\.5b wrote 9 tokens in 1\.5\s+s/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('A sticky note')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeEnabled();
+  });
+
+  it('keeps what had arrived and says "Stopped" when you press Stop', async () => {
+    const live = liveAnswer();
+    answerThatAbortsOnStop(live);
+    const user = await askQuestion();
+    await live.send(token('A sticky'));
+    await screen.findByText('A sticky');
+
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+
+    expect(await screen.findByText('Stopped.')).toBeInTheDocument();
+    expect(screen.getByText('A sticky')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeEnabled();
+  });
+
+  it('tells the request to cancel when you press Stop', async () => {
+    const live = liveAnswer();
+    answerThatAbortsOnStop(live);
+    const user = await askQuestion();
+
+    await user.click(await screen.findByRole('button', { name: 'Stop' }));
+
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+
+  it('cancels the request when the page is left in the middle of an answer', async () => {
+    const live = liveAnswer();
+    answerWith(live);
+    const user = userEvent.setup();
+    const { unmount } = render(<ChatBox />);
     await user.type(screen.getByLabelText(/ask the model anything/i), 'Hello');
     await user.click(screen.getByRole('button', { name: 'Ask' }));
 
+    unmount();
+
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+
+  it('shows the explanation from the server when it refuses before the answer starts', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: { message: 'Ollama is not running. Open the Ollama app, or run: ollama serve' },
+        }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    await askQuestion('Hello');
+
     expect(await screen.findByRole('alert')).toHaveTextContent('ollama serve');
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeEnabled();
+  });
+
+  it('still shows a plain message when the refusal is not JSON', async () => {
+    fetchMock.mockResolvedValue(new Response('Bad gateway', { status: 502 }));
+
+    await askQuestion('Hello');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/something went wrong/i);
   });
 
   it('says so when the server cannot be reached', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
-    const user = userEvent.setup();
-    render(<ChatBox />);
 
-    await user.type(screen.getByLabelText(/ask the model anything/i), 'Hello');
-    await user.click(screen.getByRole('button', { name: 'Ask' }));
+    await askQuestion('Hello');
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not reach the server/i);
   });
 
-  it('lets you ask again after an error', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => goodReply });
-    const user = userEvent.setup();
-    render(<ChatBox />);
+  it('keeps the words that arrived and shows the problem when the model fails halfway', async () => {
+    const live = liveAnswer();
+    answerWith(live);
+    await askQuestion();
 
-    await user.type(screen.getByLabelText(/ask the model anything/i), 'Hello');
-    await user.click(screen.getByRole('button', { name: 'Ask' }));
+    await live.send(token('A sticky'));
+    await live.send(
+      JSON.stringify({ type: 'error', message: 'The model could not answer.' }) + '\n',
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The model could not answer.');
+    expect(screen.getByText('A sticky')).toBeInTheDocument();
+  });
+
+  it('says the connection was lost when the network breaks halfway', async () => {
+    const live = liveAnswer();
+    answerWith(live);
+    await askQuestion();
+
+    await live.send(token('A sticky'));
+    await live.breakIt();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/connection was lost/i);
+    expect(screen.getByText('A sticky')).toBeInTheDocument();
+  });
+
+  it('says the answer was cut off when the stream ends without a done line', async () => {
+    const live = liveAnswer();
+    answerWith(live);
+    await askQuestion();
+
+    await live.send(token('A sticky'));
+    await live.finish();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/cut off/i);
+    expect(screen.getByText('A sticky')).toBeInTheDocument();
+  });
+
+  it('lets you ask again after an error, and starts the new answer empty', async () => {
+    const live = liveAnswer();
+    answerWith(live);
+    const user = await askQuestion();
+    await live.send(token('Old words'));
+    await live.breakIt();
     await screen.findByRole('alert');
-    await user.click(screen.getByRole('button', { name: 'Ask' }));
 
-    expect(await screen.findByText(goodReply.answer)).toBeInTheDocument();
+    const second = liveAnswer();
+    answerWith(second);
+    await user.click(screen.getByRole('button', { name: 'Ask' }));
+    await second.send(token('New words'));
+
+    expect(await screen.findByText('New words')).toBeInTheDocument();
+    expect(screen.queryByText('Old words')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
