@@ -183,6 +183,12 @@ export function DocumentsPanel() {
         >
           {adding ? 'Adding...' : 'Add document'}
         </button>
+        {adding && (
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Cutting the text into chunks and turning each one into numbers. The first document is
+            slow, because the embedding model is being loaded into memory.
+          </p>
+        )}
         {formError && (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
             {formError}

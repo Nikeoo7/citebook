@@ -1,6 +1,5 @@
 import {
   MAX_MESSAGE_LENGTH,
-  MODELS,
   encodeEvent,
   type ChatMessage,
   type ChatResponse,
@@ -9,6 +8,7 @@ import {
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { OllamaError, type ChatResult } from '../llm/ollama.js';
+import { explainOllamaError } from '../llm/explain.js';
 import { SYSTEM_PROMPT } from '../llm/prompts.js';
 
 /** Sends a conversation to the model and waits for the whole answer. Tests pass a pretend one. */
@@ -49,28 +49,8 @@ function toMessages(question: string): ChatMessage[] {
   ];
 }
 
-/**
- * Says what is wrong in words a person can act on. The technical detail goes to the log only.
- */
-function explain(error: OllamaError): { status: number; message: string } {
-  console.error(`Ollama problem (${error.kind}): ${error.message}`);
-  if (error.kind === 'not-running') {
-    return {
-      status: 503,
-      message: 'Ollama is not running. Open the Ollama app, or run: ollama serve',
-    };
-  }
-  if (error.kind === 'model-missing') {
-    return {
-      status: 503,
-      message: `The model ${MODELS.chat} is not downloaded. Run: ollama pull ${MODELS.chat}`,
-    };
-  }
-  return { status: 502, message: 'The model could not answer. Please try again.' };
-}
-
 function sendError(res: Response, error: OllamaError) {
-  const { status, message } = explain(error);
+  const { status, message } = explainOllamaError(error);
   res.status(status).json({ error: { message } });
 }
 
@@ -151,7 +131,7 @@ export function chatRouter({ chat, stream }: ChatRouterOptions) {
       }
       // The answer had started. All we can do is end it with an "error" line.
       const message =
-        error instanceof OllamaError ? explain(error).message : 'Something went wrong.';
+        error instanceof OllamaError ? explainOllamaError(error).message : 'Something went wrong.';
       if (!(error instanceof OllamaError)) console.error(error);
       res.write(encodeEvent({ type: 'error', message }));
       res.end();

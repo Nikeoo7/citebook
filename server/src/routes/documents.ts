@@ -9,7 +9,11 @@ import {
 } from '@citebook/shared';
 import { Router } from 'express';
 import { z } from 'zod';
+import { type ChunkOptions } from '../documents/chunker.js';
+import { ingestDocument } from '../documents/ingest.js';
 import { DocumentLimitError, type DocumentStore, type StoredDocument } from '../documents/store.js';
+import { explainOllamaError } from '../llm/explain.js';
+import { OllamaError, type EmbedFn } from '../llm/ollama.js';
 
 const bodySchema = z.object({
   title: z
@@ -39,7 +43,19 @@ function toSummary(document: StoredDocument): DocumentSummary {
 
 const notFound = { error: { message: 'Document not found' } };
 
-export function documentsRouter(store: DocumentStore) {
+interface DocumentsRouterOptions {
+  store: DocumentStore;
+  /** Turns chunks into vectors. Tests pass a pretend one. */
+  embed: EmbedFn;
+  /** How to cut documents. Tests pass small sizes to get many chunks from a short text. */
+  chunk?: ChunkOptions;
+}
+
+const limitReached = {
+  error: { message: `You can keep up to ${MAX_DOCUMENTS} documents. Delete one first.` },
+};
+
+export function documentsRouter({ store, embed, chunk }: DocumentsRouterOptions) {
   const router = Router();
 
   /** GET /api/documents: every document, without its text. */
@@ -48,7 +64,7 @@ export function documentsRouter(store: DocumentStore) {
     res.json(body);
   });
 
-  /** POST /api/documents: add a document. It is split into chunks straight away. */
+  /** POST /api/documents: add a document. It is split into chunks and embedded straight away. */
   router.post('/', async (req, res) => {
     const parsed = bodySchema.safeParse(req.body);
     if (!parsed.success) {
@@ -63,14 +79,23 @@ export function documentsRouter(store: DocumentStore) {
     }
 
     try {
-      const document = await store.add(parsed.data.title, parsed.data.text);
+      // Check the limit first, so we do not spend time embedding a document we would refuse.
+      if ((await store.list()).length >= MAX_DOCUMENTS) {
+        res.status(409).json(limitReached);
+        return;
+      }
+      const ready = await ingestDocument(parsed.data, embed, chunk);
+      const document = await store.add(ready);
       const body: DocumentResponse = { document: toSummary(document) };
       res.status(201).json(body);
     } catch (error) {
-      if (!(error instanceof DocumentLimitError)) throw error; // a real bug: the error handler answers 500
-      res.status(409).json({
-        error: { message: `You can keep up to ${MAX_DOCUMENTS} documents. Delete one first.` },
-      });
+      if (error instanceof DocumentLimitError) {
+        res.status(409).json(limitReached);
+        return;
+      }
+      if (!(error instanceof OllamaError)) throw error; // a real bug: the error handler answers 500
+      const { status, message } = explainOllamaError(error);
+      res.status(status).json({ error: { message } });
     }
   });
 

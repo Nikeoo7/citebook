@@ -1,16 +1,24 @@
-import { MODELS, type OllamaStatus } from '@citebook/shared';
+import { EMBEDDING_DIMENSIONS, MODELS, type OllamaStatus } from '@citebook/shared';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
+import type { ChunkOptions } from './documents/chunker.js';
 import { createMemoryStore, type DocumentStore } from './documents/store.js';
-import { chatOnce, chatStream, checkOllama } from './llm/ollama.js';
+import {
+  chatOnce,
+  chatStream,
+  checkOllama,
+  embed as embedTexts,
+  type EmbedFn,
+} from './llm/ollama.js';
 import { CHAT_SETTINGS } from './llm/settings.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFound } from './middleware/notFound.js';
 import { chatRouter, type ChatFn, type ChatStreamFn } from './routes/chat.js';
 import { documentsRouter } from './routes/documents.js';
 import { healthRouter } from './routes/health.js';
+import { searchRouter } from './routes/search.js';
 
 interface AppOptions {
   /** How to find out about Ollama. Tests pass a pretend one. */
@@ -21,6 +29,10 @@ interface AppOptions {
   stream?: ChatStreamFn;
   /** Where documents are kept. Tests pass a fresh one each time. */
   documents?: DocumentStore;
+  /** How to turn texts into vectors. Tests pass a pretend one. */
+  embed?: EmbedFn;
+  /** How to cut documents into chunks. Tests pass small sizes. */
+  chunk?: ChunkOptions;
 }
 
 // Building the app in a function (separate from listen) lets tests create it without a real server.
@@ -30,6 +42,13 @@ export function createApp({
   stream = (messages, signal) =>
     chatStream(env.OLLAMA_URL, { model: MODELS.chat, messages, signal, ...CHAT_SETTINGS }),
   documents = createMemoryStore(),
+  embed = (texts) =>
+    embedTexts(env.OLLAMA_URL, {
+      model: MODELS.embed,
+      input: texts,
+      dimensions: EMBEDDING_DIMENSIONS,
+    }),
+  chunk,
 }: AppOptions = {}) {
   const app = express();
 
@@ -39,7 +58,8 @@ export function createApp({
 
   app.use('/api/health', healthRouter(getOllamaStatus));
   app.use('/api/chat', chatRouter({ chat, stream }));
-  app.use('/api/documents', documentsRouter(documents));
+  app.use('/api/documents', documentsRouter({ store: documents, embed, chunk }));
+  app.use('/api/search', searchRouter({ store: documents, embed }));
 
   app.use(notFound);
   app.use(errorHandler);

@@ -9,6 +9,13 @@ export const MODELS = {
   embed: 'all-minilm',
 } as const;
 
+/**
+ * How many numbers the embedding model gives for one piece of text. A vector database needs to
+ * know this in advance, and we check every answer against it, so a different model cannot
+ * quietly break the search.
+ */
+export const EMBEDDING_DIMENSIONS = 384;
+
 export type ModelRole = keyof typeof MODELS;
 
 /**

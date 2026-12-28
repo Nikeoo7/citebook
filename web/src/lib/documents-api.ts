@@ -3,6 +3,8 @@ import type {
   DocumentDetailResponse,
   DocumentListResponse,
   DocumentResponse,
+  SearchRequest,
+  SearchResponse,
 } from '@citebook/shared';
 import { SERVER_URL } from './config';
 
@@ -43,3 +45,10 @@ export const addDocument = (body: AddDocumentRequest) =>
 
 export const deleteDocument = (id: string) =>
   call<void>(`/api/documents/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+export const searchDocuments = (body: SearchRequest) =>
+  call<SearchResponse>('/api/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });

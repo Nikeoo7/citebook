@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, addDocument, deleteDocument, getDocument, listDocuments } from './documents-api';
+import {
+  ApiError,
+  addDocument,
+  deleteDocument,
+  getDocument,
+  listDocuments,
+  searchDocuments,
+} from './documents-api';
 
 const fetchMock = vi.fn();
 
@@ -32,6 +39,17 @@ describe('documents api', () => {
     expect(init.method).toBe('POST');
     expect(init.headers).toEqual({ 'Content-Type': 'application/json' });
     expect(JSON.parse(init.body)).toEqual({ title: 'Notes', text: 'hello' });
+  });
+
+  it('searches with a JSON body', async () => {
+    fetchMock.mockResolvedValue(json(200, { query: 'cats', hits: [] }));
+
+    await searchDocuments({ query: 'cats', limit: 2 });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch(/\/api\/search$/);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({ query: 'cats', limit: 2 });
   });
 
   it('encodes the id in the address, so an odd id cannot change the path', async () => {

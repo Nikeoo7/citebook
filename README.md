@@ -24,13 +24,13 @@ So far the web app, the server and the link to Ollama exist. The database comes 
 
 ## Project layout
 
-| Folder     | What it is                                                                                                                                                                                                           |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `web/`     | Next.js + React + Tailwind front end (port 3200)                                                                                                                                                                     |
-| `server/`  | Node + Express + TypeScript server (port 4200)                                                                                                                                                                       |
-| `shared/`  | Small pieces used by both: model names and health messages                                                                                                                                                           |
-| `samples/` | Two short documents to try the app with                                                                                                                                                                              |
-| `docs/`    | Plain-language notes: [what is an LLM](docs/what-is-an-llm.md), [Ollama setup](docs/ollama-setup.md), [talking to a model](docs/talking-to-a-model.md), [streaming](docs/streaming.md), [chunking](docs/chunking.md) |
+| Folder     | What it is                                                                                                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `web/`     | Next.js + React + Tailwind front end (port 3200)                                                                                                                                                                                                       |
+| `server/`  | Node + Express + TypeScript server (port 4200)                                                                                                                                                                                                         |
+| `shared/`  | Small pieces used by both: model names and health messages                                                                                                                                                                                             |
+| `samples/` | Two short documents to try the app with                                                                                                                                                                                                                |
+| `docs/`    | Plain-language notes: [what is an LLM](docs/what-is-an-llm.md), [Ollama setup](docs/ollama-setup.md), [talking to a model](docs/talking-to-a-model.md), [streaming](docs/streaming.md), [chunking](docs/chunking.md), [embeddings](docs/embeddings.md) |
 
 ## Getting started
 
@@ -57,6 +57,7 @@ npm run hello
 | `npm run hello`       | Asks the local model one question                |
 | `npm run experiments` | Shows temperature and the model's lack of memory |
 | `npm run chunks`      | Shows how a text is split into chunks            |
+| `npm run embed-demo`  | Shows embeddings and closeness of meaning        |
 | `npm test`            | Runs all tests                                   |
 | `npm run lint`        | Lints all packages                               |
 | `npm run typecheck`   | Type-checks all packages                         |
@@ -73,7 +74,8 @@ Real secrets (none are needed yet) live only in git-ignored `.env` files. The `.
 - [x] Talk to the model from the server ([how](docs/talking-to-a-model.md))
 - [x] Streaming chat screen ([how](docs/streaming.md))
 - [x] Add documents and split them into chunks ([how](docs/chunking.md))
-- [ ] Embeddings and search by meaning in MongoDB
+- [x] Embeddings and search by meaning, kept in memory ([how](docs/embeddings.md))
+- [ ] Keep chunks and vectors in MongoDB Atlas (vector search)
 - [ ] Answers with sources (RAG)
 - [ ] Tool calling
 - [ ] Tests for unpredictable answers

@@ -42,6 +42,8 @@ export class OllamaError extends Error {
   constructor(
     readonly kind: OllamaErrorKind,
     message: string,
+    /** For "model-missing": which model it was, so the fix command names the right one. */
+    readonly model?: string,
   ) {
     super(message);
     this.name = 'OllamaError';
@@ -96,7 +98,7 @@ function toOllamaError(error: unknown): OllamaError {
 function assertOk(res: Response, model: string) {
   // Ollama answers 404 when it does not have the model.
   if (res.status === 404) {
-    throw new OllamaError('model-missing', `Ollama does not have the model "${model}"`);
+    throw new OllamaError('model-missing', `Ollama does not have the model "${model}"`, model);
   }
   if (!res.ok) throw new OllamaError('failed', `Ollama answered ${res.status}`);
 }
@@ -231,4 +233,74 @@ export async function* chatStream(
     // Hang up. If the model is still writing, this is what makes it stop.
     reader.cancel().catch(() => {});
   }
+}
+
+/** Turns texts into vectors, one vector per text, in the same order. Tests pass a pretend one. */
+export type EmbedFn = (texts: string[]) => Promise<number[][]>;
+
+export interface EmbedOptions {
+  model: string;
+  /** The texts to turn into vectors. */
+  input: string[];
+  /** How many texts to send to Ollama at once. Smaller batches keep memory use low. */
+  batchSize?: number;
+  /** Every vector must have exactly this many numbers, or the answer is refused. */
+  dimensions?: number;
+}
+
+/** Checks Ollama's answer really is "one list of numbers per text", all the same size. */
+function readEmbeddings(value: unknown, expectedCount: number, dimensions?: number): number[][] {
+  const fail = (why: string) => new OllamaError('failed', `Ollama sent unusable vectors: ${why}`);
+
+  if (!Array.isArray(value) || value.length !== expectedCount) {
+    throw fail(`expected ${expectedCount} vectors`);
+  }
+  const size = dimensions ?? (Array.isArray(value[0]) ? value[0].length : 0);
+  for (const vector of value) {
+    if (!Array.isArray(vector) || vector.length === 0 || vector.length !== size) {
+      throw fail(`expected ${size} numbers in each`);
+    }
+    if (!vector.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+      throw fail('a vector holds something that is not a number');
+    }
+  }
+  return value as number[][];
+}
+
+/**
+ * Asks Ollama for the embedding (the "meaning numbers") of each text. The texts are sent in
+ * small batches, and the vectors come back in the same order as the texts.
+ */
+export async function embed(
+  baseUrl: string,
+  { model, input, batchSize = 16, dimensions }: EmbedOptions,
+  fetchFn: FetchFn = fetch,
+): Promise<number[][]> {
+  const vectors: number[][] = [];
+
+  for (let i = 0; i < input.length; i += batchSize) {
+    const batch = input.slice(i, i + batchSize);
+    let res: Response;
+    try {
+      res = await fetchFn(`${baseUrl}/api/embed`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, input: batch }),
+        signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
+      });
+    } catch (error) {
+      throw toOllamaError(error);
+    }
+    assertOk(res, model);
+
+    let body: { embeddings?: unknown };
+    try {
+      body = (await res.json()) as { embeddings?: unknown };
+    } catch {
+      throw new OllamaError('failed', 'Ollama sent something unreadable');
+    }
+    vectors.push(...readEmbeddings(body.embeddings, batch.length, dimensions));
+  }
+
+  return vectors;
 }

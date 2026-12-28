@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { MAX_DOCUMENTS, type Chunk } from '@citebook/shared';
-import { CHUNK_SETTINGS, chunkText, normalizeText, type ChunkOptions } from './chunker.js';
+import { MAX_DOCUMENTS, type Chunk, type SearchHit } from '@citebook/shared';
+import { cosineSimilarity } from '../search/vectors.js';
+import type { NewDocument } from './ingest.js';
 
-/** A document as the server keeps it: the text and the chunks made from it. */
+/** A document as the server hands it out: the text and the chunks, without the embeddings. */
 export interface StoredDocument {
   id: string;
   title: string;
@@ -22,57 +23,83 @@ export class DocumentLimitError extends Error {
 }
 
 /**
- * Where documents are kept. Every method is async on purpose: today documents live in memory,
- * and in Step 5 they move to a database, which has to be waited for. The routes will not change.
+ * Where documents are kept, and where "which chunks mean something like this?" is answered.
+ * Every method is async on purpose: today documents live in memory, and in the next part they
+ * move to a database, which has to be waited for. The routes will not change.
  */
 export interface DocumentStore {
-  add(title: string, text: string): Promise<StoredDocument>;
+  add(document: NewDocument): Promise<StoredDocument>;
   list(): Promise<StoredDocument[]>;
   get(id: string): Promise<StoredDocument | undefined>;
   /** Returns false when there was no such document. */
   remove(id: string): Promise<boolean>;
+  /** The chunks whose meaning is closest to `vector`, the closest first. */
+  search(vector: number[], limit: number): Promise<SearchHit[]>;
 }
 
 interface MemoryStoreOptions {
   maxDocuments?: number;
-  chunk?: ChunkOptions;
   /** Tests pass fixed ones, so results are predictable. */
   newId?: () => string;
   now?: () => Date;
 }
 
-/** Keeps documents in memory. They are gone when the server restarts (Step 5 fixes that). */
+/**
+ * Keeps documents and their embeddings in memory. They are gone when the server restarts.
+ * Searching compares the question with every chunk, one by one (fine for a few hundred chunks).
+ */
 export function createMemoryStore({
   maxDocuments = MAX_DOCUMENTS,
-  chunk = CHUNK_SETTINGS,
   newId = randomUUID,
   now = () => new Date(),
 }: MemoryStoreOptions = {}): DocumentStore {
   // A Map remembers the order things were added in, so the list is oldest first.
-  const documents = new Map<string, StoredDocument>();
+  const documents = new Map<string, { document: StoredDocument; vectors: number[][] }>();
 
   return {
-    async add(title, text) {
+    async add(input) {
       if (documents.size >= maxDocuments) throw new DocumentLimitError(maxDocuments);
-      const normalized = normalizeText(text);
       const document: StoredDocument = {
         id: newId(),
-        title: title.trim(),
-        text: normalized,
-        chunks: chunkText(normalized, chunk),
+        title: input.title,
+        text: input.text,
+        // The browser never needs the vectors, so they are kept apart from the chunks.
+        chunks: input.chunks.map(({ index, text, start, end }) => ({ index, text, start, end })),
         createdAt: now().toISOString(),
       };
-      documents.set(document.id, document);
+      documents.set(document.id, {
+        document,
+        vectors: input.chunks.map((chunk) => chunk.embedding),
+      });
       return document;
     },
+
     async list() {
-      return [...documents.values()];
+      return [...documents.values()].map((entry) => entry.document);
     },
+
     async get(id) {
-      return documents.get(id);
+      return documents.get(id)?.document;
     },
+
     async remove(id) {
       return documents.delete(id);
+    },
+
+    async search(vector, limit) {
+      const hits: SearchHit[] = [];
+      for (const { document, vectors } of documents.values()) {
+        document.chunks.forEach((chunk, i) => {
+          hits.push({
+            score: cosineSimilarity(vector, vectors[i]),
+            documentId: document.id,
+            documentTitle: document.title,
+            chunk,
+          });
+        });
+      }
+      // Best first. Equal scores keep the order the chunks were added in.
+      return hits.sort((a, b) => b.score - a.score).slice(0, limit);
     },
   };
 }

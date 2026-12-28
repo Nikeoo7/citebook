@@ -124,6 +124,23 @@ describe('DocumentsPanel: adding', () => {
     expect(textBox()).toHaveValue('');
   });
 
+  it('explains the wait while a document is being cut up and embedded', async () => {
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit = {}) =>
+      init.method === 'POST' ? new Promise(() => {}) : json(200, { documents: [] }),
+    );
+    const user = userEvent.setup();
+    render(<DocumentsPanel />);
+    await screen.findByText(/no documents yet/i);
+
+    await user.type(titleBox(), 'Notes');
+    await user.click(textBox());
+    await user.paste('Some words');
+    await user.click(addButton());
+
+    expect(screen.getByRole('button', { name: 'Adding...' })).toBeDisabled();
+    expect(screen.getByText(/embedding model is being loaded/i)).toBeInTheDocument();
+  });
+
   it('shows what the server said when it refuses, and keeps what was typed', async () => {
     fakeServer();
     fetchMock.mockImplementationOnce(async () => json(200, { documents: [] })); // the first list

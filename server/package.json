@@ -14,7 +14,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "experiments": "tsx src/scripts/experiments.ts",
-    "chunks": "tsx src/scripts/chunk-demo.ts"
+    "chunks": "tsx src/scripts/chunk-demo.ts",
+    "embed-demo": "tsx src/scripts/embed-demo.ts"
   },
   "dependencies": {
     "@citebook/shared": "*",

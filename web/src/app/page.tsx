@@ -1,5 +1,6 @@
 import { ChatBox } from '@/components/chat-box';
 import { DocumentsPanel } from '@/components/documents-panel';
+import { SearchPanel } from '@/components/search-panel';
 import { ServerStatus } from '@/components/server-status';
 
 export default function HomePage() {
@@ -13,6 +14,7 @@ export default function HomePage() {
       <ServerStatus />
       <ChatBox />
       <DocumentsPanel />
+      <SearchPanel />
     </main>
   );
 }
