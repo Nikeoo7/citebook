@@ -304,3 +304,122 @@ export async function embed(
 
   return vectors;
 }
+
+/**
+ * A tool the model is told about: a name, what it is for, and what it needs (a "JSON schema").
+ * The model never runs a tool. It only asks for one by name, and our code decides what happens.
+ */
+export interface ToolDefinition {
+  type: 'function';
+  function: { name: string; description: string; parameters: Record<string, unknown> };
+}
+
+/** The model asked for this tool, with these arguments. */
+export interface ToolCall {
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+/** A conversation that may include tool use: the model's requests and the tools' answers. */
+export type AgentMessage =
+  | ChatMessage
+  | {
+      role: 'assistant';
+      content: string;
+      tool_calls: { function: { name: string; arguments: Record<string, unknown> } }[];
+    }
+  | { role: 'tool'; tool_name: string; content: string };
+
+export interface ToolChatOptions {
+  model: string;
+  messages: AgentMessage[];
+  /** Leave out to make the model answer in words only. */
+  tools?: ToolDefinition[];
+  temperature?: number;
+  maxTokens?: number;
+  /** When this fires (the person pressed Stop), the request is dropped. */
+  signal?: AbortSignal;
+}
+
+export interface ToolChatResult extends ChatResult {
+  /** Empty when the model just answered. */
+  toolCalls: ToolCall[];
+}
+
+/** Asks the model for one step: either an answer, or a request for tools. Tests pass a pretend one. */
+export type ToolChatFn = (
+  messages: AgentMessage[],
+  tools: ToolDefinition[] | undefined,
+  signal: AbortSignal,
+) => Promise<ToolChatResult>;
+
+/** Reads the model's tool requests. A model can send garbage, so anything unusable is skipped. */
+function readToolCalls(value: unknown): ToolCall[] {
+  if (!Array.isArray(value)) return [];
+  const calls: ToolCall[] = [];
+  for (const item of value) {
+    const fn = (item as { function?: { name?: unknown; arguments?: unknown } } | null)?.function;
+    if (!fn || typeof fn.name !== 'string' || fn.name === '') continue;
+
+    let args: unknown = fn.arguments;
+    if (typeof args === 'string') {
+      // Some models send the arguments as text that holds JSON.
+      try {
+        args = JSON.parse(args);
+      } catch {
+        args = {};
+      }
+    }
+    const isObject = typeof args === 'object' && args !== null && !Array.isArray(args);
+    calls.push({ name: fn.name, arguments: isObject ? (args as Record<string, unknown>) : {} });
+  }
+  return calls;
+}
+
+/**
+ * Like chatOnce, but the model may answer with a request for tools instead of words. It waits for
+ * the whole step (no streaming), because the app has to read the whole request before it can act.
+ */
+export async function chatWithTools(
+  baseUrl: string,
+  { model, messages, tools, temperature, maxTokens, signal }: ToolChatOptions,
+  fetchFn: FetchFn = fetch,
+): Promise<ToolChatResult> {
+  const timeout = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetchFn(`${baseUrl}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages,
+        stream: false,
+        ...(tools && tools.length > 0 ? { tools } : {}),
+        options: { temperature, num_predict: maxTokens },
+      }),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+  } catch (error) {
+    throw toOllamaError(error);
+  }
+  assertOk(res, model);
+
+  let body: {
+    message?: { content?: string; tool_calls?: unknown };
+    eval_count?: number;
+    total_duration?: number; // nanoseconds
+  };
+  try {
+    body = (await res.json()) as typeof body;
+  } catch {
+    throw new OllamaError('failed', 'Ollama sent something unreadable');
+  }
+  return {
+    text: (body.message?.content ?? '').trim(),
+    toolCalls: readToolCalls(body.message?.tool_calls),
+    tokens: body.eval_count ?? 0,
+    seconds: (body.total_duration ?? 0) / 1e9,
+    model,
+  };
+}

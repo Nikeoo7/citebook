@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { SERVER_URL } from '@/lib/config';
 import { readChatStream } from '@/lib/read-chat-stream';
 import { SourceList } from './source-list';
+import { ToolCallList, type ToolUse } from './tool-call-list';
 
 interface Stats {
   tokens: number;
@@ -27,7 +28,7 @@ type State =
 
 interface ChatBoxProps {
   /** Which route answers: plain chat, or an answer built from the documents. */
-  endpoint?: '/api/chat/stream' | '/api/ask/stream';
+  endpoint?: '/api/chat/stream' | '/api/ask/stream' | '/api/agent/stream';
   label?: string;
   placeholder?: string;
 }
@@ -45,6 +46,7 @@ export function ChatBox({
   const questionId = useId();
   const [question, setQuestion] = useState('');
   const [sources, setSources] = useState<Source[]>([]);
+  const [toolCalls, setToolCalls] = useState<ToolUse[]>([]);
   const [state, setState] = useState<State>({ kind: 'idle' });
   // Lets us cancel the request in progress (the Stop button, or leaving the page).
   const controllerRef = useRef<AbortController | null>(null);
@@ -62,6 +64,7 @@ export function ChatBox({
     const controller = new AbortController();
     controllerRef.current = controller;
     setSources([]);
+    setToolCalls([]);
     setState({ kind: 'waiting' });
 
     // What has arrived so far. Kept here (not only in state) so Stop and errors can keep it.
@@ -87,7 +90,10 @@ export function ChatBox({
       }
 
       for await (const piece of readChatStream(res.body)) {
-        if (piece.type === 'sources') {
+        if (piece.type === 'tool') {
+          const { name, arguments: args, result } = piece;
+          setToolCalls((calls) => [...calls, { name, arguments: args, result }]);
+        } else if (piece.type === 'sources') {
           setSources(piece.sources);
         } else if (piece.type === 'token') {
           text += piece.text;
@@ -159,6 +165,7 @@ export function ChatBox({
 
       {/* "polite": a screen reader waits for a pause instead of interrupting itself every word. */}
       <div aria-live="polite" className="min-h-6 text-sm">
+        <ToolCallList calls={toolCalls} />
         {state.kind === 'waiting' && (
           <p className="text-zinc-600 dark:text-zinc-400">
             Thinking... the first answer is slow, because the model is being loaded into memory.

@@ -337,4 +337,62 @@ describe('ChatBox', () => {
       expect(screen.queryByText(/wrote 0 tokens/)).not.toBeInTheDocument();
     });
   });
+
+  describe('when the model may use tools', () => {
+    const toolLine =
+      JSON.stringify({
+        type: 'tool',
+        name: 'search_documents',
+        arguments: { query: 'cats' },
+        result: 'Found 1 passage',
+      }) + '\n';
+
+    async function askWithTools() {
+      const user = userEvent.setup();
+      render(<ChatBox endpoint="/api/agent/stream" label="Ask with tools" />);
+      await user.type(screen.getByLabelText('Ask with tools'), 'Where do cats sleep?');
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+      return user;
+    }
+
+    it('sends the question to the agent endpoint', async () => {
+      const live = liveAnswer();
+      answerWith(live);
+
+      await askWithTools();
+
+      expect(String(fetchMock.mock.calls[0][0])).toContain('/api/agent/stream');
+    });
+
+    it('shows each tool the model used, with what it asked for and what came back', async () => {
+      const live = liveAnswer();
+      answerWith(live);
+      await askWithTools();
+
+      await live.send(toolLine);
+
+      const list = await screen.findByRole('region', { name: 'Tools used' });
+      expect(list).toHaveTextContent('search_documents');
+      expect(list).toHaveTextContent('query: "cats"');
+      expect(list).toHaveTextContent('Found 1 passage');
+    });
+
+    it('keeps the tools on screen while the answer arrives, and clears them for a new question', async () => {
+      const live = liveAnswer();
+      answerWith(live);
+      const user = await askWithTools();
+      await live.send(toolLine);
+      await live.send(token('On the sofa.'));
+      await live.send(done);
+
+      expect(await screen.findByText(/wrote 9 tokens/)).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Tools used' })).toBeInTheDocument();
+
+      const second = liveAnswer();
+      answerWith(second);
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+
+      expect(screen.queryByRole('region', { name: 'Tools used' })).not.toBeInTheDocument();
+    });
+  });
 });

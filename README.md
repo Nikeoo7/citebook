@@ -78,6 +78,6 @@ Real secrets (none are needed yet) live only in git-ignored `.env` files. The `.
 - [x] Embeddings and search by meaning, kept in memory ([how](docs/embeddings.md))
 - [x] Keep chunks and vectors in MongoDB Atlas, with vector search ([setup](docs/atlas-setup.md), [how](docs/vector-search.md))
 - [x] Answers with sources (RAG) ([how](docs/answers-with-sources.md))
-- [ ] Tool calling
+- [x] Tool calling ([how](docs/tool-calling.md))
 - [ ] Tests for unpredictable answers
 - [ ] README write-up, diagram, GIF and honest limits

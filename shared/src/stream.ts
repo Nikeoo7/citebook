@@ -7,11 +7,17 @@ import type { Source } from './ask.js';
  *   {"type":"token","text":" note is"}
  *   {"type":"done","tokens":9,"seconds":1.5,"model":"qwen2.5:0.5b"}
  *
+ * When the model may use tools, a "tool" event is sent each time it does:
+ *
+ *   {"type":"tool","name":"search_documents","arguments":{"query":"cats"},"result":"Found 2 passages"}
+ *
  * An answer built from documents starts with one more event, before the first token:
  *
  *   {"type":"sources","sources":[{"number":1,"documentTitle":"Pets", ...}]}
  */
 export type ChatStreamEvent =
+  /** The model asked for a tool, and the app ran it. `result` is a short summary for the screen. */
+  | { type: 'tool'; name: string; arguments: Record<string, unknown>; result: string }
   /** The passages the answer is built from. Sent once, before the first token. */
   | { type: 'sources'; sources: Source[] }
   /** A new piece of the answer. Add it to the end of what you already have. */
@@ -52,6 +58,21 @@ export function parseEventLine(line: string): ChatStreamEvent | null {
 
   if (v.type === 'sources' && Array.isArray(v.sources) && v.sources.every(isSource)) {
     return { type: 'sources', sources: v.sources };
+  }
+  if (
+    v.type === 'tool' &&
+    typeof v.name === 'string' &&
+    typeof v.result === 'string' &&
+    typeof v.arguments === 'object' &&
+    v.arguments !== null &&
+    !Array.isArray(v.arguments)
+  ) {
+    return {
+      type: 'tool',
+      name: v.name,
+      arguments: v.arguments as Record<string, unknown>,
+      result: v.result,
+    };
   }
   if (v.type === 'token' && typeof v.text === 'string') {
     return { type: 'token', text: v.text };

@@ -18,6 +18,11 @@ export default function HomePage() {
         label="Ask your documents"
         placeholder="For example: Where do cats sleep?"
       />
+      <ChatBox
+        endpoint="/api/agent/stream"
+        label="Ask with tools (the model decides when to search)"
+        placeholder="For example: Which documents do I have?"
+      />
       <SearchPanel />
       <ChatBox />
     </main>

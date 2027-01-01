@@ -26,6 +26,12 @@ describe('encodeEvent / parseEventLine', () => {
       ],
     },
     { type: 'sources', sources: [] },
+    {
+      type: 'tool',
+      name: 'search_documents',
+      arguments: { query: 'cats' },
+      result: 'Found 2 passages',
+    },
   ];
 
   it.each(events)('turns %j into one line and back again', (event) => {
@@ -42,6 +48,11 @@ describe('encodeEvent / parseEventLine', () => {
     ['null', 'null'],
     ['an unknown type', '{"type":"mystery"}'],
     ['a token without text', '{"type":"token"}'],
+    [
+      'a tool event whose arguments are a list',
+      '{"type":"tool","name":"x","arguments":[],"result":"r"}',
+    ],
+    ['a tool event without a result', '{"type":"tool","name":"x","arguments":{}}'],
     ['sources that is not a list', '{"type":"sources","sources":"none"}'],
     ['a source with a missing field', '{"type":"sources","sources":[{"number":1}]}'],
     ['a token whose text is a number', '{"type":"token","text":5}'],
