@@ -16,7 +16,8 @@
     "experiments": "tsx src/scripts/experiments.ts",
     "chunks": "tsx src/scripts/chunk-demo.ts",
     "embed-demo": "tsx src/scripts/embed-demo.ts",
-    "mongo-check": "tsx src/scripts/mongo-check.ts"
+    "mongo-check": "tsx src/scripts/mongo-check.ts",
+    "eval": "tsx src/scripts/eval.ts"
   },
   "dependencies": {
     "@citebook/shared": "*",

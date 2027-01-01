@@ -2,13 +2,8 @@ import { type ChatStreamEvent, type Source } from '@citebook/shared';
 import { Router } from 'express';
 import type { DocumentStore } from '../documents/store.js';
 import { OllamaError, type EmbedFn } from '../llm/ollama.js';
-import {
-  buildAskMessages,
-  NOT_FOUND_ANSWER,
-  NO_DOCUMENTS_ANSWER,
-  toSources,
-} from '../rag/prompt.js';
-import { ASK_SETTINGS } from '../rag/settings.js';
+import { buildAskMessages, NOT_FOUND_ANSWER, NO_DOCUMENTS_ANSWER } from '../rag/prompt.js';
+import { findSources } from '../rag/find-sources.js';
 import { readQuestion } from './chat.js';
 import type { ChatStreamFn } from './chat.js';
 import { sendOllamaError, streamEvents } from './ndjson.js';
@@ -73,9 +68,7 @@ export function askRouter({ store, embed, stream }: AskRouterOptions) {
         await streamEvents(res, () => fixedAnswer(NO_DOCUMENTS_ANSWER));
         return;
       }
-      const [vector] = await embed([read.question]);
-      const hits = await store.search(vector, ASK_SETTINGS.topK);
-      sources = toSources(hits.filter((hit) => hit.score >= ASK_SETTINGS.minScore));
+      sources = await findSources(read.question, store, embed);
     } catch (error) {
       if (!(error instanceof OllamaError)) throw error; // a real bug: the error handler answers 500
       sendOllamaError(res, error);

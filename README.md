@@ -59,6 +59,7 @@ npm run hello
 | `npm run chunks`      | Shows how a text is split into chunks            |
 | `npm run embed-demo`  | Shows embeddings and closeness of meaning        |
 | `npm run mongo-check` | Checks your Atlas setup and the search index     |
+| `npm run eval`        | Measures the real models on a fixed question set |
 | `npm test`            | Runs all tests                                   |
 | `npm run lint`        | Lints all packages                               |
 | `npm run typecheck`   | Type-checks all packages                         |
@@ -79,5 +80,5 @@ Real secrets (none are needed yet) live only in git-ignored `.env` files. The `.
 - [x] Keep chunks and vectors in MongoDB Atlas, with vector search ([setup](docs/atlas-setup.md), [how](docs/vector-search.md))
 - [x] Answers with sources (RAG) ([how](docs/answers-with-sources.md))
 - [x] Tool calling ([how](docs/tool-calling.md))
-- [ ] Tests for unpredictable answers
+- [x] Tests for unpredictable answers, and evals with a question set ([how](docs/evals.md))
 - [ ] README write-up, diagram, GIF and honest limits
