@@ -56,7 +56,10 @@ export function createApp({
   app.use(cors({ origin: env.CLIENT_ORIGIN }));
   app.use(express.json({ limit: '1mb' }));
 
-  app.use('/api/health', healthRouter(getOllamaStatus));
+  app.use(
+    '/api/health',
+    healthRouter(getOllamaStatus, () => documents.status()),
+  );
   app.use('/api/chat', chatRouter({ chat, stream }));
   app.use('/api/documents', documentsRouter({ store: documents, embed, chunk }));
   app.use('/api/search', searchRouter({ store: documents, embed }));

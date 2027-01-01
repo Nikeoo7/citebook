@@ -58,6 +58,7 @@ npm run hello
 | `npm run experiments` | Shows temperature and the model's lack of memory |
 | `npm run chunks`      | Shows how a text is split into chunks            |
 | `npm run embed-demo`  | Shows embeddings and closeness of meaning        |
+| `npm run mongo-check` | Checks your Atlas setup and the search index     |
 | `npm test`            | Runs all tests                                   |
 | `npm run lint`        | Lints all packages                               |
 | `npm run typecheck`   | Type-checks all packages                         |
@@ -75,7 +76,7 @@ Real secrets (none are needed yet) live only in git-ignored `.env` files. The `.
 - [x] Streaming chat screen ([how](docs/streaming.md))
 - [x] Add documents and split them into chunks ([how](docs/chunking.md))
 - [x] Embeddings and search by meaning, kept in memory ([how](docs/embeddings.md))
-- [ ] Keep chunks and vectors in MongoDB Atlas (vector search)
+- [x] Keep chunks and vectors in MongoDB Atlas, with vector search ([setup](docs/atlas-setup.md), [how](docs/vector-search.md))
 - [ ] Answers with sources (RAG)
 - [ ] Tool calling
 - [ ] Tests for unpredictable answers

@@ -25,7 +25,7 @@ function handmade(title: string, ...texts: string[]): NewDocument {
 }
 
 describe('createMemoryStore: keeping documents', () => {
-  it('stores a document, and hands it out with an id, the time, and chunks without vectors', async () => {
+  it('stores a document and hands back its summary: an id, the time, sizes, no text', async () => {
     const store = createMemoryStore({ newId: counter(), now: fixedDate });
 
     const doc = await store.add(handmade('Notes', 'Some text to keep.'));
@@ -33,11 +33,25 @@ describe('createMemoryStore: keeping documents', () => {
     expect(doc).toEqual({
       id: 'doc-1',
       title: 'Notes',
-      text: 'Some text to keep.',
-      chunks: [{ index: 0, text: 'Some text to keep.', start: 0, end: 18 }],
+      chars: 18,
+      chunkCount: 1,
       createdAt: '2026-12-27T10:00:00.000Z',
     });
-    expect(Object.keys(doc.chunks[0])).not.toContain('embedding');
+  });
+
+  it('hands out a document with its chunks, and the chunks never carry vectors', async () => {
+    const store = createMemoryStore({ newId: counter(), now: fixedDate });
+    await store.add(handmade('Notes', 'Some text to keep.'));
+
+    const detail = await store.get('doc-1');
+
+    expect(detail?.document.title).toBe('Notes');
+    expect(detail?.chunks).toEqual([{ index: 0, text: 'Some text to keep.', start: 0, end: 18 }]);
+    expect(Object.keys(detail?.chunks[0] ?? {})).not.toContain('embedding');
+  });
+
+  it('says it keeps documents in memory', async () => {
+    expect(await createMemoryStore().status()).toEqual({ kind: 'memory' });
   });
 
   it('lists documents in the order they were added', async () => {
@@ -52,7 +66,7 @@ describe('createMemoryStore: keeping documents', () => {
     const store = createMemoryStore({ newId: counter() });
     await store.add(handmade('First', 'one'));
 
-    expect((await store.get('doc-1'))?.title).toBe('First');
+    expect((await store.get('doc-1'))?.document.title).toBe('First');
     expect(await store.get('nope')).toBeUndefined();
   });
 

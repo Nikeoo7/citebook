@@ -1,6 +1,6 @@
 'use client';
 
-import { describeOllama, type HealthResponse } from '@citebook/shared';
+import { describeOllama, describeStorage, type HealthResponse } from '@citebook/shared';
 import { useEffect, useState } from 'react';
 import { SERVER_URL } from '@/lib/config';
 
@@ -37,10 +37,13 @@ export function ServerStatus() {
 
   const models = state.health.ollama;
   const modelsReady = models.running && models.missing.length === 0;
+  const storage = state.health.storage;
+  const saved = storage.kind === 'mongodb' && storage.indexReady;
   return (
     <div className="flex flex-col items-center gap-2">
       <Line dot="bg-emerald-500" text="Server online" />
       <Line dot={modelsReady ? 'bg-emerald-500' : 'bg-amber-500'} text={describeOllama(models)} />
+      <Line dot={saved ? 'bg-emerald-500' : 'bg-amber-500'} text={describeStorage(storage)} />
     </div>
   );
 }

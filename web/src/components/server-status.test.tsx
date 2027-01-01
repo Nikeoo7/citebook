@@ -1,11 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StorageStatus } from '@citebook/shared';
 import { ServerStatus } from './server-status';
 
 const fetchMock = vi.fn();
 
-function healthAnswer(ollama: { running: boolean; installed: string[]; missing: string[] }) {
-  return { ok: true, json: async () => ({ status: 'ok', uptimeSeconds: 1, ollama }) };
+function healthAnswer(
+  ollama: { running: boolean; installed: string[]; missing: string[] },
+  storage: StorageStatus = { kind: 'memory' },
+) {
+  return { ok: true, json: async () => ({ status: 'ok', uptimeSeconds: 1, ollama, storage }) };
 }
 
 beforeEach(() => {
@@ -56,6 +60,41 @@ describe('ServerStatus', () => {
 
     expect(await screen.findByText('Server online')).toBeInTheDocument();
     expect(await screen.findByText(/Ollama is not running/)).toBeInTheDocument();
+  });
+
+  it('warns that documents are lost on restart when they are only kept in memory', async () => {
+    fetchMock.mockResolvedValue(
+      healthAnswer({ running: true, installed: [], missing: [] }, { kind: 'memory' }),
+    );
+    render(<ServerStatus />);
+
+    expect(await screen.findByText(/lost when the server restarts/)).toBeInTheDocument();
+  });
+
+  it('says documents are saved in MongoDB when the index is ready', async () => {
+    fetchMock.mockResolvedValue(
+      healthAnswer(
+        { running: true, installed: [], missing: [] },
+        { kind: 'mongodb', database: 'citebook', indexReady: true },
+      ),
+    );
+    render(<ServerStatus />);
+
+    expect(
+      await screen.findByText(/saved in MongoDB \(citebook\), and search is ready/),
+    ).toBeInTheDocument();
+  });
+
+  it('says search is not ready while the index is still being built', async () => {
+    fetchMock.mockResolvedValue(
+      healthAnswer(
+        { running: true, installed: [], missing: [] },
+        { kind: 'mongodb', database: 'citebook', indexReady: false },
+      ),
+    );
+    render(<ServerStatus />);
+
+    expect(await screen.findByText(/search index is not ready yet/)).toBeInTheDocument();
   });
 
   it('shows "offline" when the server answers with an error', async () => {

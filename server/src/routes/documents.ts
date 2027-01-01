@@ -2,16 +2,14 @@ import {
   MAX_DOCUMENT_CHARS,
   MAX_DOCUMENTS,
   MAX_TITLE_LENGTH,
-  type DocumentDetailResponse,
   type DocumentListResponse,
   type DocumentResponse,
-  type DocumentSummary,
 } from '@citebook/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import { type ChunkOptions } from '../documents/chunker.js';
 import { ingestDocument } from '../documents/ingest.js';
-import { DocumentLimitError, type DocumentStore, type StoredDocument } from '../documents/store.js';
+import { DocumentLimitError, type DocumentStore } from '../documents/store.js';
 import { explainOllamaError } from '../llm/explain.js';
 import { OllamaError, type EmbedFn } from '../llm/ollama.js';
 
@@ -29,17 +27,6 @@ const bodySchema = z.object({
     )
     .refine((text) => text.trim().length > 0, 'Add some text first'),
 });
-
-/** What the list shows about a document: everything except the text itself. */
-function toSummary(document: StoredDocument): DocumentSummary {
-  return {
-    id: document.id,
-    title: document.title,
-    chars: document.text.length,
-    chunkCount: document.chunks.length,
-    createdAt: document.createdAt,
-  };
-}
 
 const notFound = { error: { message: 'Document not found' } };
 
@@ -60,7 +47,7 @@ export function documentsRouter({ store, embed, chunk }: DocumentsRouterOptions)
 
   /** GET /api/documents: every document, without its text. */
   router.get('/', async (_req, res) => {
-    const body: DocumentListResponse = { documents: (await store.list()).map(toSummary) };
+    const body: DocumentListResponse = { documents: await store.list() };
     res.json(body);
   });
 
@@ -86,7 +73,7 @@ export function documentsRouter({ store, embed, chunk }: DocumentsRouterOptions)
       }
       const ready = await ingestDocument(parsed.data, embed, chunk);
       const document = await store.add(ready);
-      const body: DocumentResponse = { document: toSummary(document) };
+      const body: DocumentResponse = { document };
       res.status(201).json(body);
     } catch (error) {
       if (error instanceof DocumentLimitError) {
@@ -101,13 +88,12 @@ export function documentsRouter({ store, embed, chunk }: DocumentsRouterOptions)
 
   /** GET /api/documents/:id: one document with all of its chunks. */
   router.get('/:id', async (req, res) => {
-    const document = await store.get(req.params.id);
-    if (!document) {
+    const detail = await store.get(req.params.id);
+    if (!detail) {
       res.status(404).json(notFound);
       return;
     }
-    const body: DocumentDetailResponse = { document: toSummary(document), chunks: document.chunks };
-    res.json(body);
+    res.json(detail);
   });
 
   /** DELETE /api/documents/:id: remove a document and its chunks. */

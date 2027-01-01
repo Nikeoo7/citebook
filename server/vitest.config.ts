@@ -10,6 +10,8 @@ export default defineConfig({
       CLIENT_ORIGIN: 'http://localhost:3200',
       // Nothing listens here, so a test can never talk to a real Ollama by accident.
       OLLAMA_URL: 'http://127.0.0.1:1',
+      // Tests must never touch a real database, not even one the developer has set up.
+      MONGODB_URI: '',
     },
     coverage: {
       provider: 'v8',

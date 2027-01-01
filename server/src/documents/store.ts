@@ -1,18 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { MAX_DOCUMENTS, type Chunk, type SearchHit } from '@citebook/shared';
+import {
+  MAX_DOCUMENTS,
+  type DocumentDetailResponse,
+  type DocumentSummary,
+  type SearchHit,
+  type StorageStatus,
+} from '@citebook/shared';
 import { cosineSimilarity } from '../search/vectors.js';
 import type { NewDocument } from './ingest.js';
-
-/** A document as the server hands it out: the text and the chunks, without the embeddings. */
-export interface StoredDocument {
-  id: string;
-  title: string;
-  /** The text after normalizeText. Chunk positions point into this text. */
-  text: string;
-  chunks: Chunk[];
-  /** An ISO date string. */
-  createdAt: string;
-}
 
 /** Thrown when the app already holds as many documents as it allows. */
 export class DocumentLimitError extends Error {
@@ -24,17 +19,23 @@ export class DocumentLimitError extends Error {
 
 /**
  * Where documents are kept, and where "which chunks mean something like this?" is answered.
- * Every method is async on purpose: today documents live in memory, and in the next part they
- * move to a database, which has to be waited for. The routes will not change.
+ * There are two of them: one that keeps everything in memory, and one that uses MongoDB Atlas.
+ * The routes work with either, because both do exactly the same things.
+ *
+ * Nothing handed out contains embeddings: the browser never needs the vectors.
  */
 export interface DocumentStore {
-  add(document: NewDocument): Promise<StoredDocument>;
-  list(): Promise<StoredDocument[]>;
-  get(id: string): Promise<StoredDocument | undefined>;
+  add(document: NewDocument): Promise<DocumentSummary>;
+  /** Oldest first. */
+  list(): Promise<DocumentSummary[]>;
+  /** One document with all of its chunks, or undefined when there is no such document. */
+  get(id: string): Promise<DocumentDetailResponse | undefined>;
   /** Returns false when there was no such document. */
   remove(id: string): Promise<boolean>;
   /** The chunks whose meaning is closest to `vector`, the closest first. */
   search(vector: number[], limit: number): Promise<SearchHit[]>;
+  /** Where the documents are kept, and whether search is ready. */
+  status(): Promise<StorageStatus>;
 }
 
 interface MemoryStoreOptions {
@@ -54,21 +55,22 @@ export function createMemoryStore({
   now = () => new Date(),
 }: MemoryStoreOptions = {}): DocumentStore {
   // A Map remembers the order things were added in, so the list is oldest first.
-  const documents = new Map<string, { document: StoredDocument; vectors: number[][] }>();
+  const documents = new Map<string, DocumentDetailResponse & { vectors: number[][] }>();
 
   return {
     async add(input) {
       if (documents.size >= maxDocuments) throw new DocumentLimitError(maxDocuments);
-      const document: StoredDocument = {
+      const document: DocumentSummary = {
         id: newId(),
         title: input.title,
-        text: input.text,
-        // The browser never needs the vectors, so they are kept apart from the chunks.
-        chunks: input.chunks.map(({ index, text, start, end }) => ({ index, text, start, end })),
+        chars: input.text.length,
+        chunkCount: input.chunks.length,
         createdAt: now().toISOString(),
       };
       documents.set(document.id, {
         document,
+        // The vectors are kept apart from the chunks, so they can never leak out with them.
+        chunks: input.chunks.map(({ index, text, start, end }) => ({ index, text, start, end })),
         vectors: input.chunks.map((chunk) => chunk.embedding),
       });
       return document;
@@ -79,7 +81,8 @@ export function createMemoryStore({
     },
 
     async get(id) {
-      return documents.get(id)?.document;
+      const entry = documents.get(id);
+      return entry && { document: entry.document, chunks: entry.chunks };
     },
 
     async remove(id) {
@@ -88,8 +91,8 @@ export function createMemoryStore({
 
     async search(vector, limit) {
       const hits: SearchHit[] = [];
-      for (const { document, vectors } of documents.values()) {
-        document.chunks.forEach((chunk, i) => {
+      for (const { document, chunks, vectors } of documents.values()) {
+        chunks.forEach((chunk, i) => {
           hits.push({
             score: cosineSimilarity(vector, vectors[i]),
             documentId: document.id,
@@ -100,6 +103,10 @@ export function createMemoryStore({
       }
       // Best first. Equal scores keep the order the chunks were added in.
       return hits.sort((a, b) => b.score - a.score).slice(0, limit);
+    },
+
+    async status() {
+      return { kind: 'memory' };
     },
   };
 }

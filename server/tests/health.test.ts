@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import { createMemoryStore } from '../src/documents/store';
 
 const ready = { running: true, installed: ['qwen2.5:0.5b', 'all-minilm:latest'], missing: [] };
 const app = createApp({ getOllamaStatus: async () => ready });
@@ -13,6 +14,21 @@ describe('GET /api/health', () => {
     expect(res.body.status).toBe('ok');
     expect(typeof res.body.uptimeSeconds).toBe('number');
     expect(res.body.ollama).toEqual(ready);
+  });
+
+  it('says where documents are kept (memory unless a store is given)', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.body.storage).toEqual({ kind: 'memory' });
+  });
+
+  it('reports the storage status of the store it was given', async () => {
+    const store = createMemoryStore();
+    store.status = async () => ({ kind: 'mongodb', database: 'citebook', indexReady: false });
+    const res = await request(
+      createApp({ getOllamaStatus: async () => ready, documents: store }),
+    ).get('/api/health');
+
+    expect(res.body.storage).toEqual({ kind: 'mongodb', database: 'citebook', indexReady: false });
   });
 
   it('still answers when Ollama is not running, and says so', async () => {
