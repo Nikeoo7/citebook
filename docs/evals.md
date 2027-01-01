@@ -41,14 +41,13 @@ The documents are made up on purpose, so a model cannot answer from its own memo
 **Search:** is the right passage among the closest four, and above the closeness cut-off? For
 unanswerable questions: is nothing close enough?
 
-**Answers:** for a question with an answer, all of these must be true:
+**Answers** are marked twice, because a small model can know the fact and still forget to cite:
 
-- it is not a refusal
-- it contains the key phrase
-- it cites at least one source, and every `[n]` points at a real source
-- a cited passage really contains the phrase (not made up, then decorated with a citation)
-
-For a question with no answer, the reply must say it could not find it.
+- _Right fact:_ the reply is not a refusal and contains the key phrase. For a question with no
+  answer, the reply must say it could not find it.
+- _Cites a real source:_ it cites at least one source, every `[n]` points at a real source, and a
+  cited passage really contains the phrase (not made up, then decorated with a citation). This is
+  only marked when the fact was right.
 
 **Tools:** did the model ask for the right tool (`search_documents`, `list_documents`), or none for
 "hi"?
@@ -64,13 +63,22 @@ You get a line per section, and for every failure the reason:
 
 ```
 Search finds the right passage: 12/12 passed (100%)
-Answers are right and cite real sources: 9/12 passed (75%)
+Answers contain the right fact: 10/12 passed (83%)
+Answers cite a real source (when the fact is right): 3/9 passed (33%)
   FAIL "How hot should the oven be?"
-       - the answer does not mention "220"
+       - it cites no source
 The model picks the right tool: 2/7 passed (29%)
 ```
 
-(That is an example of the shape, not real numbers. Run it to get yours.)
+(That is an example of the shape. Run it to get your own numbers.)
+
+## Using it: change one thing, measure again
+
+The first real run of Step 8 (`qwen2.5:0.5b`) showed search at 12/12, but answers at 3/12 in one
+lumped score. Splitting it showed the real story: the model got most facts right and simply did
+not write `[1]`. That pointed at a fix: add one worked example to the instructions. Run the eval
+before and after a change like that, and keep the change only if the number goes up. That is the
+whole point of an eval: you stop guessing.
 
 ## How the tests test the evals
 

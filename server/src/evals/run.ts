@@ -9,7 +9,7 @@ import { buildAskMessages, NOT_FOUND_ANSWER } from '../rag/prompt.js';
 import { ASK_SETTINGS } from '../rag/settings.js';
 import type { ChatStreamFn } from '../routes/chat.js';
 import { EVAL_CASES, EVAL_CHUNKING, EVAL_DOCUMENTS, TOOL_CASES } from './cases.js';
-import { checkAnswer, checkToolUse, rankOfRightPassage } from './score.js';
+import { checkCitations, checkFact, checkToolUse, rankOfRightPassage } from './score.js';
 
 export interface CaseResult {
   id: string;
@@ -89,9 +89,10 @@ export async function runEval({
   }
   sections.push({ title: 'Search finds the right passage', results: search });
 
-  // 2. Answers
+  // 2. Answers: the same replies, marked twice. One score for the fact, one for the citations.
   if (answer) {
-    const results: CaseResult[] = [];
+    const facts: CaseResult[] = [];
+    const citations: CaseResult[] = [];
     for (const c of EVAL_CASES) {
       const sources = await findSources(c.question, store, embed);
       const text =
@@ -100,15 +101,26 @@ export async function runEval({
           : await collectText(
               answer(buildAskMessages(c.question, sources), new AbortController().signal),
             );
-      const check = checkAnswer(c, text, sources);
-      results.push({
-        id: c.id,
-        question: c.question,
-        passed: check.passed,
-        problems: check.problems,
-      });
+
+      const fact = checkFact(c, text);
+      facts.push({ id: c.id, question: c.question, passed: fact.passed, problems: fact.problems });
+
+      // Citations only matter when the documents have the answer and the model tried to give it.
+      if (c.kind === 'answerable' && fact.passed) {
+        const cite = checkCitations(c, text, sources);
+        citations.push({
+          id: c.id,
+          question: c.question,
+          passed: cite.passed,
+          problems: cite.problems,
+        });
+      }
     }
-    sections.push({ title: 'Answers are right and cite real sources', results });
+    sections.push({ title: 'Answers contain the right fact', results: facts });
+    sections.push({
+      title: 'Answers cite a real source (when the fact is right)',
+      results: citations,
+    });
   }
 
   // 3. Tools

@@ -1,7 +1,14 @@
 import type { SearchHit, Source } from '@citebook/shared';
 import { describe, expect, it } from 'vitest';
 import type { AnswerableCase, ToolCase, UnanswerableCase } from '../src/evals/cases';
-import { checkAnswer, checkToolUse, citationsIn, rankOfRightPassage } from '../src/evals/score';
+import {
+  checkAnswer,
+  checkCitations,
+  checkFact,
+  checkToolUse,
+  citationsIn,
+  rankOfRightPassage,
+} from '../src/evals/score';
 import { NOT_FOUND_ANSWER } from '../src/rag/prompt';
 
 const sun: AnswerableCase = {
@@ -113,6 +120,27 @@ describe('checkAnswer: a question the documents cannot answer', () => {
     const check = checkAnswer(unknown, 'Paris [1].', []);
     expect(check.passed).toBe(false);
     expect(check.problems).toEqual(['it answered instead of saying it could not find it']);
+  });
+});
+
+describe('checkFact and checkCitations, apart', () => {
+  it('a right fact without a citation passes the first and fails the second', () => {
+    const answer = 'Tomatoes need six hours of sun.';
+
+    expect(checkFact(sun, answer).passed).toBe(true);
+    expect(checkCitations(sun, answer, sources).problems).toEqual(['it cites no source']);
+  });
+
+  it('a wrong fact fails the first, whatever it cites', () => {
+    expect(checkFact(sun, 'A lot of sun [2].').problems).toEqual([
+      'the answer does not mention "six hours"',
+    ]);
+  });
+
+  it('does not add "does not mention" to a refusal: one reason is enough', () => {
+    expect(checkFact(sun, NOT_FOUND_ANSWER).problems).toEqual([
+      'it said it could not find the answer, but the documents have it',
+    ]);
   });
 });
 

@@ -14,16 +14,23 @@ const copiesFirstPassage: ChatStreamFn = async function* (messages) {
   yield { type: 'done', tokens: 1, seconds: 0, model: 'pretend' };
 };
 
-/** A careless pretend model: it answers but never cites. */
+/** A careless pretend model: it answers from the passage but never cites. */
 const neverCites: ChatStreamFn = async function* (messages) {
   const match = /\[1\] \(from "[^"]*"\)\n([^\n]*)/.exec(messages[1].content);
   yield { type: 'token', text: match?.[1] ?? '' };
   yield { type: 'done', tokens: 1, seconds: 0, model: 'pretend' };
 };
 
-/** A model that makes things up: a fixed answer, with a citation to a passage that is not there. */
+/** A model that cites a passage that does not exist. */
+const citesNothingReal: ChatStreamFn = async function* (messages) {
+  const match = /\[1\] \(from "[^"]*"\)\n([^\n]*)/.exec(messages[1].content);
+  yield { type: 'token', text: `${match?.[1] ?? ''} [9]` };
+  yield { type: 'done', tokens: 1, seconds: 0, model: 'pretend' };
+};
+
+/** A model that makes things up: a fixed answer that has nothing to do with the passage. */
 const makesThingsUp: ChatStreamFn = async function* () {
-  yield { type: 'token', text: 'Probably around nine [9].' };
+  yield { type: 'token', text: 'Probably around nine [1].' };
   yield { type: 'done', tokens: 1, seconds: 0, model: 'pretend' };
 };
 
@@ -62,34 +69,46 @@ describe('runEval with a pretend embedding model', () => {
     expect(
       (await runEval({ embed: fakeEmbed, answer: copiesFirstPassage, agentChat: picksRightTool }))
         .sections,
-    ).toHaveLength(3);
+    ).toHaveLength(4);
   });
 });
 
 describe('runEval: answers', () => {
+  const answerable = EVAL_CASES.filter((c) => c.kind === 'answerable').length;
+
   it('passes a model that answers from the passage and cites it', async () => {
     const report = await runEval({ embed: fakeEmbed, answer: copiesFirstPassage });
 
-    const answersSection = section(report, /Answers/);
-    expect(answersSection.results.filter((r) => !r.passed)).toEqual([]);
+    expect(section(report, /right fact/).results.filter((r) => !r.passed)).toEqual([]);
+    expect(section(report, /cite/).results.filter((r) => !r.passed)).toEqual([]);
   });
 
-  it('catches a model that never cites, but not on questions the app refuses by itself', async () => {
+  it('scores the fact and the citation apart: a model that never cites still gets the facts', async () => {
     const report = await runEval({ embed: fakeEmbed, answer: neverCites });
 
-    const { passed, total } = summarize(section(report, /Answers/));
-    const unanswerable = EVAL_CASES.filter((c) => c.kind === 'unanswerable').length;
-    expect(passed).toBe(unanswerable);
-    expect(total).toBe(EVAL_CASES.length);
-    expect(report.sections[1].results[0].problems).toContain('it cites no source');
+    expect(summarize(section(report, /right fact/)).passed).toBe(EVAL_CASES.length);
+    const cites = section(report, /cite/);
+    expect(cites.results).toHaveLength(answerable);
+    expect(summarize(cites).passed).toBe(0);
+    expect(cites.results[0].problems).toContain('it cites no source');
   });
 
-  it('catches a model that invents a citation', async () => {
-    const report = await runEval({ embed: fakeEmbed, answer: makesThingsUp });
+  it('catches a model that cites a source that does not exist', async () => {
+    const report = await runEval({ embed: fakeEmbed, answer: citesNothingReal });
 
-    const first = section(report, /Answers/).results[0];
+    const first = section(report, /cite/).results[0];
     expect(first.passed).toBe(false);
     expect(first.problems.join()).toContain('does not exist: [9]');
+  });
+
+  it('catches a model that makes things up, and does not grade its citations', async () => {
+    const report = await runEval({ embed: fakeEmbed, answer: makesThingsUp });
+
+    const facts = section(report, /right fact/);
+    const unanswerable = EVAL_CASES.length - answerable;
+    expect(summarize(facts).passed).toBe(unanswerable); // only the ones the app refuses itself
+    expect(facts.results[0].problems).toEqual(['the answer does not mention "sofa"']);
+    expect(section(report, /cite/).results).toEqual([]);
   });
 });
 
