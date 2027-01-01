@@ -49,7 +49,7 @@ export function createApp({
     chatStream(env.OLLAMA_URL, { model: MODELS.chat, messages, signal, ...CHAT_SETTINGS }),
   agentChat = (messages, tools, signal) =>
     chatWithTools(env.OLLAMA_URL, {
-      model: MODELS.chat,
+      model: env.AGENT_MODEL ?? MODELS.chat,
       messages,
       tools,
       signal,

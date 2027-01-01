@@ -59,6 +59,15 @@ mistakes, and a mistake should never be able to destroy something.
 - **Sources keep their numbers.** Finding the same passage twice keeps its number, so `[1]` always
   means the same passage.
 
+## If the model never uses a tool
+
+That happens with very small models, and it is not a bug in the app. Things to try, cheapest first:
+
+1. Check the model supports tools: `ollama show qwen2.5:0.5b` should list `tools` under Capabilities.
+2. Use a bigger model for this box only. Run `ollama pull qwen2.5:1.5b`, put
+   `AGENT_MODEL=qwen2.5:1.5b` in `server/.env`, and restart `npm run dev`. It needs about 1 GB.
+3. Remember the plain "Ask your documents" box always searches, so it keeps working either way.
+
 ## Honest limits
 
 `qwen2.5:0.5b` is very small. It may answer without searching, search for odd words, or call a tool

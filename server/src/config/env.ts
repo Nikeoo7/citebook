@@ -8,6 +8,12 @@ const envSchema = z.object({
   CLIENT_ORIGIN: z.string().default('http://localhost:3200'),
   // Where Ollama listens. It runs on your own computer; this is its default address.
   OLLAMA_URL: z.string().url().default('http://localhost:11434'),
+  // A bigger model for the "Ask with tools" box, if you want one. Small models often skip tools.
+  // Leave it empty to use the same small model as everywhere else. Example: qwen2.5:1.5b
+  AGENT_MODEL: z
+    .string()
+    .optional()
+    .transform((value) => (value && value.trim() !== '' ? value.trim() : undefined)),
   // Where documents and their search vectors are saved (a MongoDB Atlas connection string). Leave
   // it empty to keep documents in the server's memory: handy for trying things, but they vanish
   // when the server stops. This is a secret: it belongs only in the git-ignored server/.env file.
