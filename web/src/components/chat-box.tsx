@@ -1,9 +1,10 @@
 'use client';
 
-import { MAX_MESSAGE_LENGTH, type ChatRequest } from '@citebook/shared';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { MAX_MESSAGE_LENGTH, type ChatRequest, type Source } from '@citebook/shared';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { SERVER_URL } from '@/lib/config';
 import { readChatStream } from '@/lib/read-chat-stream';
+import { SourceList } from './source-list';
 
 interface Stats {
   tokens: number;
@@ -24,12 +25,26 @@ type State =
   /** Something went wrong. `text` is whatever had arrived before it did. */
   | { kind: 'failed'; message: string; text: string };
 
+interface ChatBoxProps {
+  /** Which route answers: plain chat, or an answer built from the documents. */
+  endpoint?: '/api/chat/stream' | '/api/ask/stream';
+  label?: string;
+  placeholder?: string;
+}
+
 /**
  * A question box where the answer appears word by word, as the model writes it.
- * Press Stop to end it early.
+ * Press Stop to end it early. When the answer is built from documents, the passages it came from
+ * are shown under it.
  */
-export function ChatBox() {
+export function ChatBox({
+  endpoint = '/api/chat/stream',
+  label = 'Ask the model anything',
+  placeholder = 'For example: Explain a sticky note to a five-year-old',
+}: ChatBoxProps) {
+  const questionId = useId();
   const [question, setQuestion] = useState('');
+  const [sources, setSources] = useState<Source[]>([]);
   const [state, setState] = useState<State>({ kind: 'idle' });
   // Lets us cancel the request in progress (the Stop button, or leaving the page).
   const controllerRef = useRef<AbortController | null>(null);
@@ -46,13 +61,14 @@ export function ChatBox() {
 
     const controller = new AbortController();
     controllerRef.current = controller;
+    setSources([]);
     setState({ kind: 'waiting' });
 
     // What has arrived so far. Kept here (not only in state) so Stop and errors can keep it.
     let text = '';
     try {
       const body: ChatRequest = { message: question };
-      const res = await fetch(`${SERVER_URL}/api/chat/stream`, {
+      const res = await fetch(`${SERVER_URL}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -71,14 +87,16 @@ export function ChatBox() {
       }
 
       for await (const piece of readChatStream(res.body)) {
-        if (piece.type === 'token') {
+        if (piece.type === 'sources') {
+          setSources(piece.sources);
+        } else if (piece.type === 'token') {
           text += piece.text;
           setState({ kind: 'writing', text });
         } else if (piece.type === 'done') {
           const { tokens, seconds, model } = piece;
           setState({ kind: 'answered', text, stats: { tokens, seconds, model } });
           return;
-        } else {
+        } else if (piece.type === 'error') {
           setState({ kind: 'failed', message: piece.message, text });
           return;
         }
@@ -108,17 +126,17 @@ export function ChatBox() {
 
   return (
     <form onSubmit={ask} className="flex w-full max-w-xl flex-col gap-3 text-left">
-      <label htmlFor="question" className="text-sm font-medium">
-        Ask the model anything
+      <label htmlFor={questionId} className="text-sm font-medium">
+        {label}
       </label>
       <textarea
-        id="question"
+        id={questionId}
         value={question}
         onChange={(event) => setQuestion(event.target.value)}
         maxLength={MAX_MESSAGE_LENGTH}
         rows={3}
         className="rounded-md border border-zinc-300 bg-white p-3 text-base dark:border-zinc-700 dark:bg-zinc-900"
-        placeholder="For example: Explain a sticky note to a five-year-old"
+        placeholder={placeholder}
       />
       <div className="flex gap-2">
         <button
@@ -147,7 +165,8 @@ export function ChatBox() {
           </p>
         )}
         {shownText !== '' && <p className="whitespace-pre-wrap text-base">{shownText}</p>}
-        {state.kind === 'answered' && (
+        {/* A fixed sentence (nothing found) is not written by a model, so there are no numbers to show. */}
+        {state.kind === 'answered' && state.stats.tokens > 0 && (
           <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
             {state.stats.model} wrote {state.stats.tokens} tokens in{' '}
             {state.stats.seconds.toFixed(1)} s
@@ -156,6 +175,7 @@ export function ChatBox() {
         {state.kind === 'stopped' && (
           <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">Stopped.</p>
         )}
+        <SourceList sources={sources} answer={shownText} />
       </div>
       {state.kind === 'failed' && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">

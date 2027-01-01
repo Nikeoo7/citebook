@@ -244,4 +244,97 @@ describe('ChatBox', () => {
     expect(screen.queryByText('Old words')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  describe('when answering from documents', () => {
+    const sourcesLine =
+      JSON.stringify({
+        type: 'sources',
+        sources: [
+          {
+            number: 1,
+            documentId: 'd1',
+            documentTitle: 'Pets',
+            chunkIndex: 0,
+            text: 'Cats sleep on the sofa.',
+            score: 0.61,
+          },
+        ],
+      }) + '\n';
+
+    async function askDocuments(text = 'Where do cats sleep?') {
+      const user = userEvent.setup();
+      render(<ChatBox endpoint="/api/ask/stream" label="Ask your documents" />);
+      await user.type(screen.getByLabelText('Ask your documents'), text);
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+      return user;
+    }
+
+    it('sends the question to the documents endpoint', async () => {
+      const live = liveAnswer();
+      answerWith(live);
+
+      await askDocuments();
+
+      expect(String(fetchMock.mock.calls[0][0])).toContain('/api/ask/stream');
+    });
+
+    it('shows the sources that arrive before the first word, and marks the one that is cited', async () => {
+      const live = liveAnswer();
+      answerWith(live);
+      await askDocuments();
+
+      await live.send(sourcesLine);
+      expect(await screen.findByText('Cats sleep on the sofa.')).toBeInTheDocument();
+      expect(screen.queryByText('cited')).not.toBeInTheDocument();
+
+      await live.send(token('On the sofa [1].'));
+      expect(await screen.findByText('cited')).toBeInTheDocument();
+    });
+
+    it('keeps the sources when the answer is stopped', async () => {
+      const live = liveAnswer();
+      answerThatBreaksOnStop(live);
+      const user = await askDocuments();
+      await live.send(sourcesLine);
+      await live.send(token('On the'));
+
+      await user.click(screen.getByRole('button', { name: 'Stop' }));
+
+      expect(await screen.findByText('Stopped.')).toBeInTheDocument();
+      expect(screen.getByText('Cats sleep on the sofa.')).toBeInTheDocument();
+    });
+
+    it('clears the old sources when a new question is asked', async () => {
+      const live = liveAnswer();
+      answerWith(live);
+      const user = await askDocuments();
+      await live.send(sourcesLine);
+      await live.send(token('On the sofa [1].'));
+      await live.send(done);
+      await screen.findByText(/wrote 9 tokens/);
+
+      const second = liveAnswer();
+      answerWith(second);
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+
+      expect(screen.queryByText('Cats sleep on the sofa.')).not.toBeInTheDocument();
+    });
+
+    it('does not show "wrote 0 tokens" for a fixed sentence that no model wrote', async () => {
+      const live = liveAnswer();
+      answerWith(live);
+      await askDocuments();
+
+      await live.send(JSON.stringify({ type: 'sources', sources: [] }) + '\n');
+      await live.send(token('I could not find that in your documents.'));
+      await live.send(
+        JSON.stringify({ type: 'done', tokens: 0, seconds: 0, model: 'none' }) + '\n',
+      );
+
+      expect(
+        await screen.findByText('I could not find that in your documents.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/wrote 0 tokens/)).not.toBeInTheDocument();
+    });
+  });
 });

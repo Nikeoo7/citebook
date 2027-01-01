@@ -1,3 +1,4 @@
+export * from './ask.js';
 export * from './chat.js';
 export * from './documents.js';
 export * from './health.js';

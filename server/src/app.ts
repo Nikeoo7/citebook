@@ -15,6 +15,7 @@ import {
 import { CHAT_SETTINGS } from './llm/settings.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFound } from './middleware/notFound.js';
+import { askRouter } from './routes/ask.js';
 import { chatRouter, type ChatFn, type ChatStreamFn } from './routes/chat.js';
 import { documentsRouter } from './routes/documents.js';
 import { healthRouter } from './routes/health.js';
@@ -61,6 +62,7 @@ export function createApp({
     healthRouter(getOllamaStatus, () => documents.status()),
   );
   app.use('/api/chat', chatRouter({ chat, stream }));
+  app.use('/api/ask', askRouter({ store: documents, embed, stream }));
   app.use('/api/documents', documentsRouter({ store: documents, embed, chunk }));
   app.use('/api/search', searchRouter({ store: documents, embed }));
 

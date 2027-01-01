@@ -12,6 +12,20 @@ describe('encodeEvent / parseEventLine', () => {
     { type: 'token', text: ' note — "quoted"\nwith a new line' },
     { type: 'done', tokens: 9, seconds: 1.5, model: 'qwen2.5:0.5b' },
     { type: 'error', message: 'Something broke' },
+    {
+      type: 'sources',
+      sources: [
+        {
+          number: 1,
+          documentId: 'doc-1',
+          documentTitle: 'Pets',
+          chunkIndex: 0,
+          text: 'Cats sleep on the sofa.',
+          score: 0.61,
+        },
+      ],
+    },
+    { type: 'sources', sources: [] },
   ];
 
   it.each(events)('turns %j into one line and back again', (event) => {
@@ -28,6 +42,8 @@ describe('encodeEvent / parseEventLine', () => {
     ['null', 'null'],
     ['an unknown type', '{"type":"mystery"}'],
     ['a token without text', '{"type":"token"}'],
+    ['sources that is not a list', '{"type":"sources","sources":"none"}'],
+    ['a source with a missing field', '{"type":"sources","sources":[{"number":1}]}'],
     ['a token whose text is a number', '{"type":"token","text":5}'],
     ['a done event with missing numbers', '{"type":"done","model":"m"}'],
     ['an error without a message', '{"type":"error"}'],

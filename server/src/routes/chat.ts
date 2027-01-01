@@ -1,15 +1,14 @@
 import {
   MAX_MESSAGE_LENGTH,
-  encodeEvent,
   type ChatMessage,
   type ChatResponse,
   type ChatStreamEvent,
 } from '@citebook/shared';
-import { Router, type Response } from 'express';
+import { Router } from 'express';
 import { z } from 'zod';
 import { OllamaError, type ChatResult } from '../llm/ollama.js';
-import { explainOllamaError } from '../llm/explain.js';
 import { SYSTEM_PROMPT } from '../llm/prompts.js';
+import { sendOllamaError, streamEvents } from './ndjson.js';
 
 /** Sends a conversation to the model and waits for the whole answer. Tests pass a pretend one. */
 export type ChatFn = (messages: ChatMessage[]) => Promise<ChatResult>;
@@ -32,7 +31,7 @@ const bodySchema = z.object({
 });
 
 /** Checks the request body. Returns the question, or the explanation to send back. */
-function readQuestion(body: unknown): { question: string } | { problem: string } {
+export function readQuestion(body: unknown): { question: string } | { problem: string } {
   const parsed = bodySchema.safeParse(body);
   if (parsed.success) return { question: parsed.data.message };
   const issue = parsed.error.issues[0];
@@ -47,11 +46,6 @@ function toMessages(question: string): ChatMessage[] {
     { role: 'system', content: SYSTEM_PROMPT },
     { role: 'user', content: question },
   ];
-}
-
-function sendError(res: Response, error: OllamaError) {
-  const { status, message } = explainOllamaError(error);
-  res.status(status).json({ error: { message } });
 }
 
 interface ChatRouterOptions {
@@ -81,7 +75,7 @@ export function chatRouter({ chat, stream }: ChatRouterOptions) {
       res.json(body);
     } catch (error) {
       if (!(error instanceof OllamaError)) throw error; // a real bug: the error handler answers 500
-      sendError(res, error);
+      sendOllamaError(res, error);
     }
   });
 
@@ -98,46 +92,7 @@ export function chatRouter({ chat, stream }: ChatRouterOptions) {
       return;
     }
 
-    // "close" fires when the connection ends. If the answer was not finished by then, the
-    // browser left early (Stop, a closed tab), so tell the model to stop writing.
-    const controller = new AbortController();
-    res.on('close', () => {
-      if (!res.writableFinished) controller.abort();
-    });
-
-    const iterator = stream(toMessages(read.question), controller.signal)[Symbol.asyncIterator]();
-    try {
-      // Wait for the first piece before sending anything, so an early problem can still be a 503.
-      let step = await iterator.next();
-      if (controller.signal.aborted) return;
-
-      res.status(200).set({
-        'Content-Type': 'application/x-ndjson; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
-        'X-Accel-Buffering': 'no', // tells proxies such as nginx not to hold the pieces back
-      });
-      res.flushHeaders();
-
-      while (!step.done) {
-        res.write(encodeEvent(step.value));
-        step = await iterator.next();
-      }
-      res.end();
-    } catch (error) {
-      if (!res.headersSent) {
-        if (!(error instanceof OllamaError)) throw error; // a real bug: the error handler answers 500
-        sendError(res, error);
-        return;
-      }
-      // The answer had started. All we can do is end it with an "error" line.
-      const message =
-        error instanceof OllamaError ? explainOllamaError(error).message : 'Something went wrong.';
-      if (!(error instanceof OllamaError)) console.error(error);
-      res.write(encodeEvent({ type: 'error', message }));
-      res.end();
-    } finally {
-      await iterator.return?.(); // lets the stream hang up on the model if it is still open
-    }
+    await streamEvents(res, (signal) => stream(toMessages(read.question), signal));
   });
 
   return router;

@@ -1,17 +1,38 @@
+import type { Source } from './ask.js';
+
 /**
  * A streamed answer is a series of small events, one per line of text ("newline-delimited JSON"):
  *
  *   {"type":"token","text":"A sticky"}
  *   {"type":"token","text":" note is"}
  *   {"type":"done","tokens":9,"seconds":1.5,"model":"qwen2.5:0.5b"}
+ *
+ * An answer built from documents starts with one more event, before the first token:
+ *
+ *   {"type":"sources","sources":[{"number":1,"documentTitle":"Pets", ...}]}
  */
 export type ChatStreamEvent =
+  /** The passages the answer is built from. Sent once, before the first token. */
+  | { type: 'sources'; sources: Source[] }
   /** A new piece of the answer. Add it to the end of what you already have. */
   | { type: 'token'; text: string }
   /** The answer is complete. */
   | { type: 'done'; tokens: number; seconds: number; model: string }
   /** Something went wrong after the answer had already started. */
   | { type: 'error'; message: string };
+
+function isSource(value: unknown): value is Source {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.number === 'number' &&
+    typeof v.documentId === 'string' &&
+    typeof v.documentTitle === 'string' &&
+    typeof v.chunkIndex === 'number' &&
+    typeof v.text === 'string' &&
+    typeof v.score === 'number'
+  );
+}
 
 /** One event as one line of text, ready to send. */
 export function encodeEvent(event: ChatStreamEvent): string {
@@ -29,6 +50,9 @@ export function parseEventLine(line: string): ChatStreamEvent | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
 
+  if (v.type === 'sources' && Array.isArray(v.sources) && v.sources.every(isSource)) {
+    return { type: 'sources', sources: v.sources };
+  }
   if (v.type === 'token' && typeof v.text === 'string') {
     return { type: 'token', text: v.text };
   }

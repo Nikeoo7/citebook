@@ -12,9 +12,14 @@ export default function HomePage() {
         can check it.
       </p>
       <ServerStatus />
-      <ChatBox />
       <DocumentsPanel />
+      <ChatBox
+        endpoint="/api/ask/stream"
+        label="Ask your documents"
+        placeholder="For example: Where do cats sleep?"
+      />
       <SearchPanel />
+      <ChatBox />
     </main>
   );
 }
